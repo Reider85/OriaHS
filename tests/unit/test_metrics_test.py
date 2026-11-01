@@ -46,6 +46,10 @@ def _reset_metrics() -> None:  # type: ignore[misc]
         metrics.asymmetric_indexing_chunks_total,
         metrics.asymmetric_indexing_docs_total,
         metrics.vector_search_chunk_aggregation_total,
+        # PR-15 negative cache metrics
+        metrics.negative_cache_hits_total,
+        metrics.negative_cache_sets_total,
+        metrics.negative_cache_hit_rate,
     ]:
         if hasattr(collector, "clear"):
             collector.clear()
@@ -302,6 +306,10 @@ class TestAllMetricsExposed:
             "asymmetric_indexing_chunks_total",
             "asymmetric_indexing_docs_total",
             "vector_search_chunk_aggregation_total",
+            # PR-15 negative cache metrics
+            "negative_cache_hits_total",
+            "negative_cache_sets_total",
+            "negative_cache_hit_rate",
         ],
     )
     def test_metric_present(self, metric_name: str) -> None:

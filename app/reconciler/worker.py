@@ -420,7 +420,22 @@ class ReconcilerWorker:
             cached = np.asarray(cached, dtype=np.float32)
             return cached
         service = self._get_embedding_service()
-        vectors = await service.embed_texts([document.content])
+        try:
+            vectors = await service.embed_texts([document.content])
+        except Exception as exc:
+            # Document embedding failed (negative cache, partial results, or other error)
+            raise RuntimeError(
+                f"document embedding failed for document {document.id} "
+                f"(model: {model_name}, content_hash: {content_hash}): {exc}"
+            ) from exc
+        
+        if len(vectors) == 0:
+            # No vectors returned (negative cache hit or empty result)
+            raise RuntimeError(
+                f"document embedding skipped for document {document.id} "
+                f"(negative cache or invalid model output)"
+            )
+        
         vector = np.asarray(vectors[0], dtype=np.float32)
         await cache.set_by_content_hash(content_hash, model_name, vector)
         return vector

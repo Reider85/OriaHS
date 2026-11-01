@@ -62,6 +62,7 @@ from app.config import (
 from app.db.queries.model_migrations import get_active_search_target
 from app.db.redis_client import get_redis_client
 from app.embedding.cache import EmbeddingCache
+from app.embedding.exceptions import EmbeddingSkippedError
 from app.embedding.service import EmbeddingService
 from app.observability import metrics
 from app.observability.tracing import get_tracer, span
@@ -390,17 +391,21 @@ class SearchOrchestrator:
 
                 if personalized_docs:
                     # Re-embed documents using the embedding service (cache-backed)
-                    embedded_vectors = await self._emb_svc.embed_texts(personalized_docs)
+                    try:
+                        embedded_vectors = await self._emb_svc.embed_texts(personalized_docs)
+                    except EmbeddingSkippedError:
+                        # Personalization embedding was skipped due to negative cache or partial results
+                        logger.warning("Personalization embedding skipped due to negative cache or invalid results")
+                    else:
+                        # Map embeddings back to doc_ids
+                        for i, doc_id in enumerate(personalized_ids):
+                            if i < len(embedded_vectors):
+                                doc_vectors[doc_id] = embedded_vectors[i]
 
-                    # Map embeddings back to doc_ids
-                    for i, doc_id in enumerate(personalized_ids):
-                        if i < len(embedded_vectors):
-                            doc_vectors[doc_id] = embedded_vectors[i]
-
-                    # Apply personalization scoring (with optional profile override)
-                    fused = await self._personalization.personalize_scores(
-                        fused, req.user_id, req.tenant_id, doc_vectors, profile_vector=profile_info.vector
-                    )
+                        # Apply personalization scoring (with optional profile override)
+                        fused = await self._personalization.personalize_scores(
+                            fused, req.user_id, req.tenant_id, doc_vectors, profile_vector=profile_info.vector
+                        )
 
                     # Prepare debug info
                     personalized_debug = {
@@ -450,10 +455,15 @@ class SearchOrchestrator:
                         texts_to_embed.append(f"{title}\n{snippet}")
                         embedded_ids.append(doc_id)
                 if texts_to_embed:
-                    vectors = await self._emb_svc.embed_texts(texts_to_embed)
-                    for i, doc_id in enumerate(embedded_ids):
-                        if i < len(vectors):
-                            doc_vectors[doc_id] = vectors[i]
+                    try:
+                        vectors = await self._emb_svc.embed_texts(texts_to_embed)
+                    except EmbeddingSkippedError:
+                        # Diversify embedding was skipped due to negative cache or partial results
+                        logger.warning("Diversify embedding skipped due to negative cache or invalid results")
+                    else:
+                        for i, doc_id in enumerate(embedded_ids):
+                            if i < len(vectors):
+                                doc_vectors[doc_id] = vectors[i]
 
             # Resolve lambda parameter (request override wins over config default).
             lambda_param = (

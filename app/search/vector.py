@@ -149,6 +149,9 @@ async def vector_search(
     vec = await embedding_cache.get_query_embedding(query, model_name)
     if vec is None:
         vec = await embedding_service.embed_query(query)
+        if vec is None:
+            # Query was cached as negative or exceeded length limit - return empty results
+            return []
         await embedding_cache.set_query_embedding(query, model_name, vec)
 
     qfilter = build_qdrant_filter(tenant_id, filters, model_name)

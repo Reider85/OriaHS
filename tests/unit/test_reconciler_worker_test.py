@@ -360,9 +360,9 @@ async def test_missing_document_raises_value_error() -> None:
 
 async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test asymmetric indexing with multiple chunks calls upsert_points and prune."""
+
     from app.embedding.chunking import DocumentChunk
-    from qdrant_client.http import models as qmodels
-    
+
     doc = _document(content_hash="doc-hash")  # Long content
     doc.title = "Test Title"
     doc.content = "word " * 1000
@@ -374,7 +374,7 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
     qdrant.prune_chunks = AsyncMock()
     cache = AsyncMock()
     cache.get_by_content_hash.return_value = None
-    
+
     # Mock embed_document to return multi-chunk result
     embedding = AsyncMock()
     embedded = AsyncMock()
@@ -397,11 +397,11 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
         content="word " * 1000,
         attributes={}
     )
-    
+
     # Verify upsert_points called with 2 points
     qdrant.upsert_points.assert_awaited_once()
     assert len(qdrant.upsert_points.await_args.args[0]) == 2
-    
+
     # Verify prune_chunks called with keep=2
     qdrant.prune_chunks.assert_awaited_once_with(doc.id, keep=2)
 
@@ -409,7 +409,7 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
 async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test asymmetric indexing with single chunk uses upsert_point (backward compatibility)."""
     from app.embedding.chunking import DocumentChunk
-    
+
     doc = _document(content_hash="doc-hash")  # Test
     doc.title = "Test"
     doc.content = "short content"
@@ -421,7 +421,7 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
     qdrant.prune_chunks = AsyncMock()
     cache = AsyncMock()
     cache.get_by_content_hash.return_value = None
-    
+
     # Mock embed_document to return single chunk
     embedding = AsyncMock()
     embedded = AsyncMock()
@@ -440,7 +440,7 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
     # Verify upsert_point called (not upsert_points)
     qdrant.upsert_point.assert_awaited_once()
     qdrant.upsert_points.assert_not_awaited()
-    
+
     # Verify prune_chunks called with keep=1
     qdrant.prune_chunks.assert_awaited_once_with(doc.id, keep=1)
 
@@ -448,7 +448,7 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
 async def test_asymmetric_indexing_flag_off_uses_legacy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test asymmetric indexing disabled uses legacy embedding path."""
     from unittest.mock import patch
-    
+
     doc = _document(content_hash="doc-hash")
     session = AsyncMock(spec=AsyncSession)
     session.get = AsyncMock(return_value=doc)
@@ -469,16 +469,16 @@ async def test_asymmetric_indexing_flag_off_uses_legacy_path(monkeypatch: pytest
     # Patch settings to disable asymmetric indexing
     with patch('app.config.settings') as mock_settings:
         mock_settings.feature_flags.asymmetric_indexing_enabled = False
-        
+
         await worker._process_single(session, row)
 
     # Verify legacy embed_texts called (not embed_document)
     embedding.embed_texts.assert_awaited_once_with([doc.content])
     embedding.embed_document.assert_not_awaited()
-    
+
     # Verify legacy upsert_point called
     qdrant.upsert_point.assert_awaited_once()
-    
+
     # Verify prune_chunks called to clean any stale chunks
     qdrant.prune_chunks.assert_awaited_once_with(doc.id, keep=1)
 
