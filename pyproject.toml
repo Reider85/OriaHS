@@ -36,6 +36,7 @@ dependencies = [
     "opentelemetry-api>=1.45.1",
     "opentelemetry-instrumentation>=0.66b1",
     "aiofiles>=23.0.0",  # Async file operations
+    "pytest-mock>=3.17.0",
 ]
 
 [dependency-groups]

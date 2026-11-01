@@ -104,7 +104,7 @@ class TestTransliteration:
                 mock_module.to_latin.side_effect = lambda x: x.replace("айфон", "ayфон")
                 return mock_module
             return real_import(name, *args, **kwargs)
-        
+
         real_import = mock_import.side_effect
         mock_import.side_effect = mock_cyrtranslit
 
@@ -124,7 +124,7 @@ class TestTransliteration:
                 mock_module.to_cyrillic.side_effect = lambda x: x.replace("i", "і")
                 return mock_module
             return real_import(name, *args, **kwargs)
-        
+
         real_import = mock_import.side_effect
         mock_import.side_effect = mock_cyrtranslit
 
@@ -142,10 +142,10 @@ class TestTransliteration:
             if name == "cyrtranslit":
                 raise ImportError("No module named 'cyrtranslit'")
             return real_import(name, *args, **kwargs)
-        
+
         real_import = mock_import.side_effect
         mock_import.side_effect = mock_import_with_import_error
-        
+
         text = "купить айфон"
         variants = translit_variants(text)
 

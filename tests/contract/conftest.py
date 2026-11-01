@@ -17,14 +17,15 @@ from tests.integration.conftest import _to_asyncpg_url
 @pytest.fixture(scope="session")
 def contract_pg() -> str:
     """Session-scoped PostgreSQL container DSN for contract tests."""
-    from testcontainers.community.postgres import PostgresContainer
     from urllib.parse import urlsplit
-    
+
+    from testcontainers.community.postgres import PostgresContainer
+
     def _to_asyncpg_url(url: str) -> str:
         parts = urlsplit(url)
         host = f"{parts.hostname}:{parts.port}" if parts.port else parts.hostname
         return f"postgresql+asyncpg://{parts.username}:{parts.password}@{host}{parts.path}"
-    
+
     with PostgresContainer("pgvector/pgvector:pg16") as pg:
         yield _to_asyncpg_url(pg.get_connection_url())
 

@@ -4,8 +4,9 @@ Tests the tsquery construction logic for mixed language queries without
 requiring a database.
 """
 
-import pytest
 from unittest.mock import patch
+
+import pytest
 
 from app.search.lexical import _build_mixed_tsquery, _is_mixed_query
 
