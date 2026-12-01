@@ -78,9 +78,9 @@ jobs:
           docker compose config --quiet
       - name: Start infrastructure
         run: |
-          ./scripts/infra_up.sh --no-app --skip-migrations --skip-init-qdrant --skip-extensions --timeout 180
+          bash scripts/infra_up.sh --no-app --skip-migrations --skip-init-qdrant --skip-extensions --timeout 180
       - name: Show running services
         run: docker compose ps
       - name: Stop infrastructure
         if: always()
-        run: ./scripts/infra_down.sh --skip-migrations
+        run: bash scripts/infra_down.sh --skip-migrations
