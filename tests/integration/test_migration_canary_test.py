@@ -56,9 +56,7 @@ def qdrant_client() -> AsyncMock:
     client.retrieve_points = AsyncMock(return_value=[])
     client.get_collection = AsyncMock()
     client.delete_collection = AsyncMock()
-    client.create_snapshot = AsyncMock(
-        return_value=SimpleNamespace(name="snap.snapshot")
-    )
+    client.create_snapshot = AsyncMock(return_value=SimpleNamespace(name="snap.snapshot"))
     client.download_snapshot = AsyncMock(return_value="/tmp/snap.snapshot")
     return client
 
@@ -121,9 +119,7 @@ def _points_for(documents: list[Document]) -> list[qdrant_models.PointStruct]:
 
 
 @pytest.mark.asyncio
-async def test_migration_workflow(
-    session, migration_service, qdrant_client, embedding_service
-):
+async def test_migration_workflow(session, migration_service, qdrant_client, embedding_service):
     """Test the complete init → canary → snapshot → backfill → promote flow."""
     documents = await _seed_documents(session)
 
@@ -194,9 +190,7 @@ async def test_migration_workflow(
 
 
 @pytest.mark.asyncio
-async def test_migration_canary_thresholds(
-    session, migration_service, qdrant_client
-):
+async def test_migration_canary_thresholds(session, migration_service, qdrant_client):
     """Test canary similarity thresholds against the same document set."""
     documents = await _seed_documents(session, count=3)
     migration_id = await migration_service.init_migration(
@@ -214,9 +208,7 @@ async def test_migration_canary_thresholds(
 
     # Orthogonal vectors -> low similarity
     qdrant_client.retrieve_points.return_value = [
-        qdrant_models.PointStruct(
-            id=str(doc.id), vector=[1.0, 0.0, 0.0, 0.0], payload={}
-        )
+        qdrant_models.PointStruct(id=str(doc.id), vector=[1.0, 0.0, 0.0, 0.0], payload={})
         for doc in documents
     ]
     migration_service.embedding_new.embed_texts = AsyncMock(
@@ -227,9 +219,7 @@ async def test_migration_canary_thresholds(
 
     # Identical vectors -> average similarity > 0.95
     qdrant_client.retrieve_points.return_value = [
-        qdrant_models.PointStruct(
-            id=str(doc.id), vector=[0.99, 0.99, 0.99, 0.99], payload={}
-        )
+        qdrant_models.PointStruct(id=str(doc.id), vector=[0.99, 0.99, 0.99, 0.99], payload={})
         for doc in documents
     ]
     migration_service.embedding_new.embed_texts = AsyncMock(
@@ -307,8 +297,7 @@ async def test_migration_cleanup_guards(session, migration_service):
         new_collection="documents_v2",
         new_hf_model="BAAI/bge-m3-v2",
         status=MigrationStatus.PROMOTED,
-        promoted_at=datetime.now()
-        - timedelta(days=settings.migration.stable_days + 1),
+        promoted_at=datetime.now() - timedelta(days=settings.migration.stable_days + 1),
     )
     session.add(migration)
     await session.commit()
@@ -319,9 +308,7 @@ async def test_migration_cleanup_guards(session, migration_service):
 
 
 @pytest.mark.asyncio
-async def test_full_reindex_from_postgres(
-    session, migration_service, qdrant_client
-):
+async def test_full_reindex_from_postgres(session, migration_service, qdrant_client):
     """Full reindex embeds every live document and upserts them."""
     documents = await _seed_documents(session, count=3)
     migration_service.embedding_old.embed_texts = AsyncMock(

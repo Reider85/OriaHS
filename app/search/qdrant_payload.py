@@ -65,7 +65,13 @@ class QdrantPayload(BaseModel):
     section_type: str | None = None
 
     @classmethod
-    def from_document(cls, document: Document, embedding: list[float], chunk_idx: int = 0, section_type: str | None = None) -> "QdrantPayload":
+    def from_document(
+        cls,
+        document: Document,
+        embedding: list[float],
+        chunk_idx: int = 0,
+        section_type: str | None = None,
+    ) -> "QdrantPayload":
         """Create QdrantPayload from Document model.
 
         Args:
@@ -99,7 +105,7 @@ class QdrantPayload(BaseModel):
             created_at=document.created_at,
             content_hash=document.content_hash,
             chunk_idx=chunk_idx,
-            section_type=section_type
+            section_type=section_type,
         )
 
     @classmethod

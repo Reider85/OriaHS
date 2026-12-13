@@ -65,9 +65,7 @@ def qdrant_url() -> Iterator[str]:
         client = QdrantClient(url=url)
         client.create_collection(
             "documents",
-            vectors_config=qmodels.VectorParams(
-                size=1024, distance=qmodels.Distance.COSINE
-            ),
+            vectors_config=qmodels.VectorParams(size=1024, distance=qmodels.Distance.COSINE),
         )
         client.close()
         settings.qdrant.url = url
@@ -145,9 +143,8 @@ async def wired_app(
     Returns ``(app, client)`` so individual tests can re-override
     ``get_redis_client`` (e.g. to simulate an unavailable Redis).
     """
-    from app.main import create_app
-
     import app.db.session as db_session_module
+    from app.main import create_app
 
     wrapper = create_app()
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)

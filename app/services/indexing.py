@@ -55,6 +55,7 @@ class IndexingService:
                 lang, confidence = await get_langid().detect(sample, tenant_default)
                 # Log language detection
                 from app.observability import metrics
+
                 metrics.langid_fasttext_used_total.labels(language=lang).inc()
                 return lang
             except Exception:

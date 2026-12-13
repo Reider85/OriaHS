@@ -98,6 +98,7 @@ class TestTransliteration:
     @patch("builtins.__import__")
     def test_translit_variants_cyrillic_to_latin(self, mock_import):
         """Test Cyrillic to Latin transliteration."""
+
         def mock_cyrtranslit(name, *args, **kwargs):
             if name == "cyrtranslit":
                 mock_module = MagicMock()
@@ -113,11 +114,12 @@ class TestTransliteration:
 
         assert text in variants
         assert "купить айфон" in variants  # Original
-        assert "купить ayфон" in variants   # Transliterated
+        assert "купить ayфон" in variants  # Transliterated
 
     @patch("builtins.__import__")
     def test_translit_variants_latin_to_cyrillic(self, mock_import):
         """Test Latin to Cyrillic transliteration."""
+
         def mock_cyrtranslit(name, *args, **kwargs):
             if name == "cyrtranslit":
                 mock_module = MagicMock()
@@ -132,12 +134,13 @@ class TestTransliteration:
         variants = translit_variants(text)
 
         assert text in variants
-        assert "buy iphone" in variants    # Original
-        assert "buy іphone" in variants     # Transliterated
+        assert "buy iphone" in variants  # Original
+        assert "buy іphone" in variants  # Transliterated
 
     @patch("builtins.__import__")
     def test_translit_variants_no_cyrtranslit(self, mock_import):
         """Test transliteration without cyrtranslit."""
+
         def mock_import_with_import_error(name, *args, **kwargs):
             if name == "cyrtranslit":
                 raise ImportError("No module named 'cyrtranslit'")
@@ -167,7 +170,7 @@ class TestFastTextLangId:
         async def mock_ensure_model():
             return mock_model
 
-        with patch.object(langid, '_ensure_model', side_effect=mock_ensure_model):
+        with patch.object(langid, "_ensure_model", side_effect=mock_ensure_model):
             lang, confidence = await langid.detect("купить айфон")
 
             assert lang == "ru"
@@ -185,7 +188,7 @@ class TestFastTextLangId:
         async def mock_ensure_model():
             return mock_model
 
-        with patch.object(langid, '_ensure_model', side_effect=mock_ensure_model):
+        with patch.object(langid, "_ensure_model", side_effect=mock_ensure_model):
             lang, confidence = await langid.detect("mixed query", tenant_default="fr")
 
             # Should fall back to tenant default
@@ -198,8 +201,8 @@ class TestFastTextLangId:
         langid = FastTextLangId()
 
         # Mock FastText unavailable
-        with patch.object(langid, '_ensure_model', side_effect=RuntimeError("No model")):
-            with patch('langdetect.detect', return_value="en") as mock_detect:
+        with patch.object(langid, "_ensure_model", side_effect=RuntimeError("No model")):
+            with patch("langdetect.detect", return_value="en") as mock_detect:
                 lang, confidence = await langid.detect("hello world")
 
                 assert lang == "en"
@@ -212,8 +215,8 @@ class TestFastTextLangId:
         langid = FastTextLangId()
 
         # Mock FastText unavailable
-        with patch.object(langid, '_ensure_model', side_effect=RuntimeError("No model")):
-            with patch('langdetect.detect', side_effect=Exception("Detection failed")):
+        with patch.object(langid, "_ensure_model", side_effect=RuntimeError("No model")):
+            with patch("langdetect.detect", side_effect=Exception("Detection failed")):
                 lang, confidence = await langid.detect("hello world", tenant_default="es")
 
                 # Should fall back to tenant default
@@ -234,7 +237,7 @@ class TestLanguageDetectionIntegration:
     @pytest.mark.asyncio
     async def test_detect_language_convenience_function(self):
         """Test the convenience detect_language function."""
-        with patch('app.search.langid_fasttext.get_langid') as mock_get_langid:
+        with patch("app.search.langid_fasttext.get_langid") as mock_get_langid:
             mock_langid = AsyncMock()
             mock_langid.detect.return_value = ("ru", 0.85)
             mock_get_langid.return_value = mock_langid

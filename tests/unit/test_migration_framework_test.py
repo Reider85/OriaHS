@@ -174,7 +174,7 @@ class TestMigrationService:
         migration_service.embedding_new.embed_texts.return_value = [[0.2, 0.3, 0.4]]
 
         # Mock update_canary_results (bound in the service module)
-        with patch('app.services.migration.update_canary_results') as mock_update:
+        with patch("app.services.migration.update_canary_results") as mock_update:
             # Run canary
             result = await migration_service.canary_reindex(
                 str(migration.id),
@@ -278,7 +278,7 @@ class TestMigrationService:
         session.scalars.return_value.first.side_effect = [old_model, new_model]
 
         # Mock mark_promoted (bound in the service module)
-        with patch('app.services.migration.mark_promoted') as mock_mark:
+        with patch("app.services.migration.mark_promoted") as mock_mark:
             # Run promote
             await migration_service.promote(str(migration.id))
 
@@ -367,7 +367,7 @@ class TestBackfillWorker:
         )
 
         # Mock update_backfill_progress
-        with patch('app.migration.backfill_worker.update_backfill_progress') as mock_update:
+        with patch("app.migration.backfill_worker.update_backfill_progress") as mock_update:
             # Process documents
             result = await worker.process_all_documents()
 
@@ -469,13 +469,11 @@ class TestMigrationQueries:
         session.scalars.return_value = _scalar_result(None)
 
         # Mock settings
-        with patch('app.db.queries.model_migrations.settings') as mock_settings:
+        with patch("app.db.queries.model_migrations.settings") as mock_settings:
             mock_settings.qdrant.collection = "documents"
             mock_settings.embedding.model_name = "bge-m3-v1"
 
-            collection, model = await get_active_search_target(
-                session, force_refresh=True
-            )
+            collection, model = await get_active_search_target(session, force_refresh=True)
 
             assert collection == "documents"
             assert model == "bge-m3-v1"
@@ -568,7 +566,7 @@ class TestMigrationQueries:
     @pytest.fixture
     def qdrant_service(self, qdrant_client):
         """Create QdrantService with mocked client."""
-        with patch('app.services.qdrant.get_async_qdrant_client', return_value=qdrant_client):
+        with patch("app.services.qdrant.get_async_qdrant_client", return_value=qdrant_client):
             return QdrantService()
 
     @pytest.mark.asyncio
@@ -646,6 +644,7 @@ class TestMigrationQueries:
         # Verify result
         assert len(result) == 1
         assert result[0].id == str(doc_id)
+
 
 if __name__ == "__main__":
     pytest.main([__file__])

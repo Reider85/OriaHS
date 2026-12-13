@@ -9,7 +9,7 @@ def test_config_import():
     """Test that all new config sections can be imported."""
     try:
         from app.config import (
-            get_settings,
+            get_settings,  # noqa: F401
         )
 
         print("✓ All config classes imported successfully")
@@ -22,8 +22,6 @@ def test_config_import():
 def test_schemas_import():
     """Test that updated schemas can be imported."""
     try:
-
-
         print("✓ Updated schemas imported successfully")
         return True
     except ImportError as e:

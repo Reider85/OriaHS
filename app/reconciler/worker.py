@@ -217,7 +217,7 @@ class ReconcilerWorker:
 
     async def _handle_upsert(self, session: AsyncSession, row: PendingOutboxRow) -> None:
         """Embed document.content (or reuse cache) and upsert to Qdrant.
-        
+
         Supports dual-write when a promoted migration exists (PR-07).
         """
         document = await documents_queries.get_by_id(session, row.document_id)
@@ -238,10 +238,7 @@ class ReconcilerWorker:
             await self._handle_single_write(session, row, document)
 
     async def _handle_single_write(
-        self,
-        session: AsyncSession,
-        row: PendingOutboxRow,
-        document: Document
+        self, session: AsyncSession, row: PendingOutboxRow, document: Document
     ) -> None:
         """Handle single upsert (normal operation)."""
         target_hash = row.content_hash or document.content_hash
@@ -255,9 +252,7 @@ class ReconcilerWorker:
         if asymmetric_enabled:
             # Use asymmetric indexing with chunking
             embedded = await self._get_embedding_service().embed_document(
-                title=document.title,
-                content=document.content,
-                attributes=document.attributes or {}
+                title=document.title, content=document.content, attributes=document.attributes or {}
             )
 
             # Build points for each chunk
@@ -278,17 +273,17 @@ class ReconcilerWorker:
                 ).model_dump(mode="json")
 
                 point_id = self._qdrant.chunk_point_id(document.id, embedded_chunk.chunk.chunk_idx)
-                points.append(qmodels.PointStruct(
-                    id=point_id,
-                    vector=embedded_chunk.vector.tolist(),
-                    payload=payload,
-                ))
+                points.append(
+                    qmodels.PointStruct(
+                        id=point_id,
+                        vector=embedded_chunk.vector.tolist(),
+                        payload=payload,
+                    )
+                )
 
             # Single-chunk documents keep the legacy point-id/upsert path.
             if len(points) == 1:
-                await self._qdrant.upsert_point(
-                    document.id, points[0].vector, points[0].payload
-                )
+                await self._qdrant.upsert_point(document.id, points[0].vector, points[0].payload)
             else:
                 await self._qdrant.upsert_points(points)
             await self._qdrant.prune_chunks(document.id, keep=len(points))
@@ -317,10 +312,10 @@ class ReconcilerWorker:
         session: AsyncSession,
         row: PendingOutboxRow,
         document: Document,
-        dual_targets: list[tuple[str, str]]
+        dual_targets: list[tuple[str, str]],
     ) -> None:
         """Handle dual upsert (promoted migration mode).
-        
+
         Computes vectors for each model and upserts to respective collections.
         """
         # Get document content
@@ -328,7 +323,7 @@ class ReconcilerWorker:
 
         # Get or create embedding services for each target model
         embedding_services = {}
-        for collection_name, model_name in dual_targets:
+        for _collection_name, model_name in dual_targets:
             if model_name not in embedding_services:
                 # Create or get embedding service for this model
                 service = self._get_embedding_service_for_model(model_name)
@@ -339,19 +334,16 @@ class ReconcilerWorker:
         for collection_name, model_name in dual_targets:
             service = embedding_services[model_name]
             # Check cache first
-            cache = self._get_cache_for_model(model_name)
+            self._get_cache_for_model(model_name)
             target_hash = row.content_hash or document.content_hash
             existing_hash = await self._qdrant.get_point_content_hash(
-                row.document_id,
-                collection_name=collection_name
+                row.document_id, collection_name=collection_name
             )
 
             if should_skip_upsert(target_hash, existing_hash):
                 # Use existing vector from Qdrant
                 points = await self._qdrant.retrieve_points(
-                    [row.document_id],
-                    collection_name=collection_name,
-                    with_vector=True
+                    [row.document_id], collection_name=collection_name, with_vector=True
                 )
                 if points:
                     vectors[collection_name] = np.array(points[0].vector)
@@ -379,16 +371,13 @@ class ReconcilerWorker:
                 content_hash=document.content_hash,
             ).model_dump(mode="json")
             await self._qdrant.upsert_point(
-                document.id,
-                vector.tolist(),
-                payload,
-                collection_name=collection_name
+                document.id, vector.tolist(), payload, collection_name=collection_name
             )
 
     def _get_embedding_service_for_model(self, model_name: str) -> EmbeddingService:
         """Get or create embedding service for a specific model."""
         # Check if we already have a service for this model
-        if not hasattr(self, '_embedding_services'):
+        if not hasattr(self, "_embedding_services"):
             self._embedding_services = {}
 
         if model_name not in self._embedding_services:
@@ -407,7 +396,7 @@ class ReconcilerWorker:
     def _get_cache_for_model(self, model_name: str) -> EmbeddingCache:
         """Get or create cache for a specific model."""
         # Check if we already have a cache for this model
-        if not hasattr(self, '_caches'):
+        if not hasattr(self, "_caches"):
             self._caches = {}
 
         if model_name not in self._caches:
@@ -433,14 +422,14 @@ class ReconcilerWorker:
                 f"document embedding failed for document {document.id} "
                 f"(model: {model_name}, content_hash: {content_hash}): {exc}"
             ) from exc
-        
+
         if len(vectors) == 0:
             # No vectors returned (negative cache hit or empty result)
             raise RuntimeError(
                 f"document embedding skipped for document {document.id} "
                 f"(negative cache or invalid model output)"
             )
-        
+
         vector = np.asarray(vectors[0], dtype=np.float32)
         await cache.set_by_content_hash(content_hash, model_name, vector)
         return vector

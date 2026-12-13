@@ -290,11 +290,13 @@ async def test_vector_search_no_aggregation_for_unique_docs() -> None:
     service = MagicMock(spec=EmbeddingService)
 
     # Mock session to return titles
-    session = _fake_session({
-        doc_a: {"title": "Doc A", "snippet": "Snippet A"},
-        doc_b: {"title": "Doc B", "snippet": "Snippet B"},
-        doc_c: {"title": "Doc C", "snippet": "Snippet C"},
-    })
+    session = _fake_session(
+        {
+            doc_a: {"title": "Doc A", "snippet": "Snippet A"},
+            doc_b: {"title": "Doc B", "snippet": "Snippet B"},
+            doc_c: {"title": "Doc C", "snippet": "Snippet C"},
+        }
+    )
 
     hits = await vector_search(
         session=session,
@@ -334,11 +336,13 @@ async def test_vector_search_truncates_to_k_after_aggregation() -> None:
     service = MagicMock(spec=EmbeddingService)
 
     # Mock session to return titles
-    session = _fake_session({
-        doc_a: {"title": "Doc A", "snippet": "Snippet A"},
-        doc_b: {"title": "Doc B", "snippet": "Snippet B"},
-        doc_c: {"title": "Doc C", "snippet": "Snippet C"},
-    })
+    session = _fake_session(
+        {
+            doc_a: {"title": "Doc A", "snippet": "Snippet A"},
+            doc_b: {"title": "Doc B", "snippet": "Snippet B"},
+            doc_c: {"title": "Doc C", "snippet": "Snippet C"},
+        }
+    )
 
     hits = await vector_search(
         session=session,
@@ -500,24 +504,24 @@ async def test_embed_query_none_returns_empty() -> None:
 async def test_negative_cache_skip():
     """Vector search returns [] when embed_query returns None (negative cache hit)."""
     from app.config import settings
-    
+
     # Mock session
     mock_session = AsyncMock()
-    
+
     # Enable negative cache
-    with patch.object(settings.feature_flags, 'vector_search_enabled', True):
+    with patch.object(settings.feature_flags, "vector_search_enabled", True):
         # Mock embedding service that returns None (negative cache hit)
         mock_service = MagicMock(spec=EmbeddingService)
         mock_service.embed_query = AsyncMock(return_value=None)
-        
+
         # Mock embedding cache
         mock_cache = MagicMock(spec=EmbeddingCache)
         mock_cache.get_query_embedding = AsyncMock(return_value=None)
-        
+
         # Mock Qdrant client
         mock_client = AsyncMock()
         mock_client.search = AsyncMock(return_value=[])
-        
+
         # Call vector search
         hits = await vector_search(
             session=mock_session,
@@ -530,7 +534,7 @@ async def test_negative_cache_skip():
             collection_name="test_collection",
             model_name="bge-m3",
         )
-        
+
         # Should return empty results
         assert hits == []
 

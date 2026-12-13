@@ -3,6 +3,7 @@
 Provides collection creation, configuration loading, and validation helpers.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ logger = structlog.get_logger("collection")
 
 def load_collection_spec() -> dict[str, Any]:
     """Load collection specification from qdrant_collections.yaml.
-    
+
     Returns:
         Dictionary containing collection configuration
     """
@@ -33,10 +34,10 @@ def load_collection_spec() -> dict[str, Any]:
 
 def get_collection_config(collection_name: str) -> dict[str, Any]:
     """Get configuration for a specific collection from the spec.
-    
+
     Args:
         collection_name: Name of the collection
-    
+
     Returns:
         Collection configuration dictionary
     """
@@ -56,7 +57,7 @@ async def ensure_collection_exists(
     config_overrides: dict[str, Any] | None = None,
 ) -> None:
     """Ensure Qdrant collection exists with correct configuration.
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection
@@ -129,14 +130,14 @@ async def _validate_collection_config(
     config_overrides: dict[str, Any] | None = None,
 ) -> None:
     """Validate existing collection configuration.
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection
         expected_vector_size: Expected vector dimension
         expected_replication_factor: Expected replication factor
         config_overrides: Optional configuration overrides
-    
+
     Raises:
         ValueError: If configuration doesn't match expectations
     """
@@ -163,8 +164,7 @@ async def _validate_collection_config(
     actual_distance = collection_info.config.params.vectors.distance
     if actual_distance != qdrant_models.Distance.COSINE:
         raise ValueError(
-            f"Collection {collection_name} has distance {actual_distance}, "
-            f"expected cosine"
+            f"Collection {collection_name} has distance {actual_distance}, expected cosine"
         )
 
     logger.debug(
@@ -177,7 +177,7 @@ async def _validate_collection_config(
 
 async def delete_collection(client: QdrantClient, collection_name: str) -> None:
     """Delete a Qdrant collection.
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection to delete
@@ -196,10 +196,10 @@ async def delete_collection(client: QdrantClient, collection_name: str) -> None:
 
 async def list_collections(client: QdrantClient) -> list[str]:
     """List all collections.
-    
+
     Args:
         client: Qdrant client
-    
+
     Returns:
         List of collection names
     """
@@ -209,11 +209,11 @@ async def list_collections(client: QdrantClient) -> list[str]:
 
 async def get_collection_info(client: QdrantClient, collection_name: str) -> dict[str, Any]:
     """Get collection information.
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection
-    
+
     Returns:
         Dictionary with collection information
     """
@@ -238,12 +238,12 @@ def _diff_collection(
     config: dict[str, Any],
 ) -> bool:
     """Compare collection configuration with expected (from scripts/init_qdrant).
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection
         config: Expected configuration
-    
+
     Returns:
         True if configurations match, False otherwise
     """
@@ -279,7 +279,7 @@ def init_collection(
     config: dict[str, Any],
 ) -> None:
     """Initialize collection with configuration (from scripts/init_qdrant).
-    
+
     Args:
         client: Qdrant client
         collection_name: Name of the collection

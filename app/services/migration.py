@@ -59,8 +59,7 @@ class MigrationService:
     ):
         self.session = session
         self.qdrant_client = qdrant_client or QdrantService(
-            config=settings.qdrant,
-            client=QdrantClient(url=settings.qdrant.url)
+            config=settings.qdrant, client=QdrantClient(url=settings.qdrant.url)
         )
         self.embedding_old = embedding_old or EmbeddingService(
             config=EmbeddingConfig(
@@ -81,19 +80,22 @@ class MigrationService:
         new_hf_model: str | None = None,
     ) -> str:
         """Initialize a new migration.
-        
+
         Creates new embedding model record, new Qdrant collection, and migration record.
         """
         # Check for existing active migration
         existing = (
             await self.session.scalars(
-                select(ModelMigration)
-                .where(ModelMigration.status.in_([
-                    MigrationStatus.INIT,
-                    MigrationStatus.CANARY_PASSED,
-                    MigrationStatus.CANARY_FAILED,
-                    MigrationStatus.BACKFILLED,
-                ]))
+                select(ModelMigration).where(
+                    ModelMigration.status.in_(
+                        [
+                            MigrationStatus.INIT,
+                            MigrationStatus.CANARY_PASSED,
+                            MigrationStatus.CANARY_FAILED,
+                            MigrationStatus.BACKFILLED,
+                        ]
+                    )
+                )
             )
         ).first()
 
@@ -102,10 +104,7 @@ class MigrationService:
 
         # Get current default model and collection
         current_model = (
-            await self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.is_default)
-            )
+            await self.session.scalars(select(EmbeddingModel).where(EmbeddingModel.is_default))
         ).first()
 
         if not current_model:
@@ -176,7 +175,7 @@ class MigrationService:
         percentage: float = 0.01,
     ) -> dict[str, Any]:
         """Perform canary reindex on random sample of documents.
-        
+
         Returns canary report with similarity statistics.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -227,8 +226,7 @@ class MigrationService:
                 select(Document.id)
                 .where(
                     Document.deleted_at.is_(None),
-                    func.abs(func.hashtext(Document.external_ref)) % 100
-                    <= percentage * 100,
+                    func.abs(func.hashtext(Document.external_ref)) % 100 <= percentage * 100,
                 )
                 .order_by(func.md5(Document.external_ref))
                 .limit(target_count)
@@ -255,9 +253,7 @@ class MigrationService:
 
         # Get document contents for new embeddings
         documents = (
-            await self.session.scalars(
-                select(Document).where(Document.id.in_(doc_ids))
-            )
+            await self.session.scalars(select(Document).where(Document.id.in_(doc_ids)))
         ).all()
 
         # Create content-to-id mapping
@@ -319,15 +315,9 @@ class MigrationService:
         )
 
         # Update metrics
-        migration_canary_similarity.labels(
-            migration_id=migration_id, kind="avg"
-        ).set(avg_sim)
-        migration_canary_similarity.labels(
-            migration_id=migration_id, kind="min"
-        ).set(min_sim)
-        migration_canary_similarity.labels(
-            migration_id=migration_id, kind="max"
-        ).set(max_sim)
+        migration_canary_similarity.labels(migration_id=migration_id, kind="avg").set(avg_sim)
+        migration_canary_similarity.labels(migration_id=migration_id, kind="min").set(min_sim)
+        migration_canary_similarity.labels(migration_id=migration_id, kind="max").set(max_sim)
 
         logger.info(
             "Canary reindex completed",
@@ -350,7 +340,7 @@ class MigrationService:
 
     def _cosine_similarity(self, vec1: list[float], vec2: list[float]) -> float:
         """Compute cosine similarity between two vectors."""
-        dot_product = sum(a * b for a, b in zip(vec1, vec2))
+        dot_product = sum(a * b for a, b in zip(vec1, vec2, strict=False))
         norm1 = sum(a * a for a in vec1) ** 0.5
         norm2 = sum(b * b for b in vec2) ** 0.5
 
@@ -365,7 +355,7 @@ class MigrationService:
         collection_name: str | None = None,
     ) -> str:
         """Create Qdrant snapshot and upload to S3.
-        
+
         Returns S3 key for the snapshot.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -427,7 +417,7 @@ class MigrationService:
         batch_size: int = 50,
     ) -> dict[str, Any]:
         """Backfill all documents with new model embeddings.
-        
+
         Processes documents in batches and updates progress.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -509,9 +499,7 @@ class MigrationService:
             )
 
             processed += len(batch_docs)
-            await update_backfill_progress(
-                self.session, migration_id_uuid, processed, total_docs
-            )
+            await update_backfill_progress(self.session, migration_id_uuid, processed, total_docs)
 
             # Log progress
             if processed % (batch_size * 10) == 0:
@@ -549,7 +537,7 @@ class MigrationService:
 
     async def promote(self, migration_id: str) -> None:
         """Promote migration to active state.
-        
+
         Switches default model, enables dual-write, and updates search targets.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -571,15 +559,13 @@ class MigrationService:
         # Update default models
         old_model = (
             await self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.name == migration.old_model_name)
+                select(EmbeddingModel).where(EmbeddingModel.name == migration.old_model_name)
             )
         ).first()
 
         new_model = (
             await self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.name == migration.new_model_name)
+                select(EmbeddingModel).where(EmbeddingModel.name == migration.new_model_name)
             )
         ).first()
 
@@ -609,7 +595,7 @@ class MigrationService:
         restore_snapshot: bool = False,
     ) -> None:
         """Rollback migration to previous state.
-        
+
         Switches default model back and optionally restores from snapshot.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -624,15 +610,13 @@ class MigrationService:
         # Update default models back
         old_model = (
             await self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.name == migration.old_model_name)
+                select(EmbeddingModel).where(EmbeddingModel.name == migration.old_model_name)
             )
         ).first()
 
         new_model = (
             await self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.name == migration.new_model_name)
+                select(EmbeddingModel).where(EmbeddingModel.name == migration.new_model_name)
             )
         ).first()
 
@@ -694,7 +678,7 @@ class MigrationService:
         force: bool = False,
     ) -> None:
         """Clean up old collection after stable period.
-        
+
         Deletes old collection and migration record.
         """
         migration_id_uuid = uuid.UUID(migration_id)
@@ -728,9 +712,11 @@ class MigrationService:
             old_collection=migration.old_collection,
         )
 
-    async def full_reindex_from_postgres(self, collection_name: str | None = None) -> dict[str, Any]:
+    async def full_reindex_from_postgres(
+        self, collection_name: str | None = None
+    ) -> dict[str, Any]:
         """Full reindex from PostgreSQL documents (ARCHITECT §13.3).
-        
+
         Creates collection if missing, then indexes all live documents.
         """
         collection = collection_name or settings.qdrant.collection
@@ -743,9 +729,7 @@ class MigrationService:
 
         # Get all live documents
         documents = (
-            await self.session.scalars(
-                select(Document).where(Document.deleted_at.is_(None))
-            )
+            await self.session.scalars(select(Document).where(Document.deleted_at.is_(None)))
         ).all()
 
         if not documents:
@@ -806,12 +790,8 @@ class MigrationService:
             "snapshot_s3_key": migration.snapshot_s3_key,
             "backfill_processed": migration.backfill_processed,
             "backfill_total": migration.backfill_total,
-            "created_at": migration.created_at.isoformat()
-            if migration.created_at
-            else None,
-            "updated_at": migration.updated_at.isoformat()
-            if migration.updated_at
-            else None,
+            "created_at": migration.created_at.isoformat() if migration.created_at else None,
+            "updated_at": migration.updated_at.isoformat() if migration.updated_at else None,
             "promoted_at": migration.promoted_at.isoformat() if migration.promoted_at else None,
             "cleaned_at": migration.cleaned_at.isoformat() if migration.cleaned_at else None,
         }

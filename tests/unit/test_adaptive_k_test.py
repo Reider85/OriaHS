@@ -147,16 +147,12 @@ class TestGetAdaptiveK:
     def search_config(self) -> SearchConfig:
         return SearchConfig()
 
-    async def test_cache_hit_skips_pg_round_trip(
-        self, redis, config, search_config
-    ) -> None:
+    async def test_cache_hit_skips_pg_round_trip(self, redis, config, search_config) -> None:
         tenant_id = uuid4()
         await redis.set(f"tenant_stats:doc_count:{tenant_id}", 1000)
 
         session = AsyncMock()
-        result = await get_adaptive_k(
-            session, redis, tenant_id, "hi", config, search_config
-        )
+        result = await get_adaptive_k(session, redis, tenant_id, "hi", config, search_config)
 
         assert result is not None
         assert result.k_lexical == 50
@@ -164,9 +160,7 @@ class TestGetAdaptiveK:
         assert result.bucket == "small"
         session.execute.assert_not_called()
 
-    async def test_cache_miss_loads_from_pg_and_caches(
-        self, redis, config, search_config
-    ) -> None:
+    async def test_cache_miss_loads_from_pg_and_caches(self, redis, config, search_config) -> None:
         tenant_id = uuid4()
         row = SimpleNamespace(
             tenant_id=tenant_id,
@@ -181,9 +175,7 @@ class TestGetAdaptiveK:
         session.execute.return_value = result_mock
 
         query = "very long query with many words here"
-        result = await get_adaptive_k(
-            session, redis, tenant_id, query, config, search_config
-        )
+        result = await get_adaptive_k(session, redis, tenant_id, query, config, search_config)
 
         assert result is not None
         assert result.k_lexical == 90
@@ -195,17 +187,13 @@ class TestGetAdaptiveK:
         ttl = await redis.ttl(f"tenant_stats:doc_count:{tenant_id}")
         assert 0 < ttl <= DOC_COUNT_CACHE_TTL_SECONDS
 
-    async def test_new_tenant_returns_none(
-        self, redis, config, search_config
-    ) -> None:
+    async def test_new_tenant_returns_none(self, redis, config, search_config) -> None:
         result_mock = MagicMock()
         result_mock.fetchone.return_value = None
         session = AsyncMock()
         session.execute.return_value = result_mock
 
-        result = await get_adaptive_k(
-            session, redis, uuid4(), "query", config, search_config
-        )
+        result = await get_adaptive_k(session, redis, uuid4(), "query", config, search_config)
         assert result is None
 
     async def test_failure_returns_none_instead_of_raising(
@@ -214,9 +202,7 @@ class TestGetAdaptiveK:
         session = AsyncMock()
         session.execute.side_effect = RuntimeError("pg down")
 
-        result = await get_adaptive_k(
-            session, redis, uuid4(), "query", config, search_config
-        )
+        result = await get_adaptive_k(session, redis, uuid4(), "query", config, search_config)
         assert result is None
 
 
@@ -237,9 +223,7 @@ class TestOrchestratorIntegration:
 
     @patch("app.search.orchestrator.vector_search", new_callable=AsyncMock)
     @patch("app.search.orchestrator.lexical_search", new_callable=AsyncMock)
-    async def test_adaptive_k_flag_off_uses_static_k(
-        self, mock_lex, mock_vec, config
-    ) -> None:
+    async def test_adaptive_k_flag_off_uses_static_k(self, mock_lex, mock_vec, config) -> None:
         d1 = uuid4()
         mock_lex.return_value = [_lex_hit(d1)]
         mock_vec.return_value = [_vec_hit(d1)]
@@ -271,9 +255,7 @@ class TestOrchestratorIntegration:
         d1 = uuid4()
         mock_lex.return_value = [_lex_hit(d1)]
         mock_vec.return_value = [_vec_hit(d1)]
-        mock_adaptive.return_value = AdaptiveKResult(
-            k_lexical=80, k_vector=40, bucket="large"
-        )
+        mock_adaptive.return_value = AdaptiveKResult(k_lexical=80, k_vector=40, bucket="large")
 
         resp = await orchestrator.search(_make_request())
 
@@ -295,9 +277,7 @@ class TestOrchestratorIntegration:
         d1 = uuid4()
         mock_lex.return_value = [_lex_hit(d1)]
         mock_vec.return_value = [_vec_hit(d1)]
-        mock_adaptive.return_value = AdaptiveKResult(
-            k_lexical=50, k_vector=20, bucket="small"
-        )
+        mock_adaptive.return_value = AdaptiveKResult(k_lexical=50, k_vector=20, bucket="small")
 
         resp = await orchestrator.search(_make_request(explain=True))
 

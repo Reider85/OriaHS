@@ -1,15 +1,10 @@
 """Base class for all query modules (ARCHITECT §4.3)."""
 
-from abc import ABC
 from typing import Any
 
 
-class BaseQueries(ABC):
+class BaseQueries:
     """Base class for all query modules providing common functionality."""
-
-    def __init__(self):
-        """Initialize the query module."""
-        pass
 
     def _increment_metric(self, metric: Any, **labels: Any) -> None:
         """Increment a Prometheus metric with labels."""

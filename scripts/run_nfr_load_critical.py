@@ -78,7 +78,7 @@ class CriticalNFRTester:
 
         latencies = []
 
-        for i in range(100):
+        for _ in range(100):
             data = {
                 "tenant_id": self.test_tenant,
                 "query": "performance test",
@@ -89,7 +89,7 @@ class CriticalNFRTester:
 
             start = time.time()
             try:
-                response = await self.client.post("/search", json=data)
+                await self.client.post("/search", json=data)
                 latency = (time.time() - start) * 1000
                 latencies.append(latency)
             except Exception as e:
@@ -118,7 +118,7 @@ class CriticalNFRTester:
 
         latencies = []
 
-        for i in range(100):
+        for _ in range(100):
             data = {
                 "tenant_id": self.test_tenant,
                 "query": "performance test rerank",
@@ -129,7 +129,7 @@ class CriticalNFRTester:
 
             start = time.time()
             try:
-                response = await self.client.post("/search", json=data)
+                await self.client.post("/search", json=data)
                 latency = (time.time() - start) * 1000
                 latencies.append(latency)
             except Exception as e:

@@ -21,12 +21,8 @@ class TenantSearchStat(Base):
     __tablename__ = "tenant_search_stats"
 
     tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
-    doc_count: Mapped[int] = mapped_column(
-        BigInteger, server_default=text("0"), nullable=False
-    )
-    avg_query_len: Mapped[float] = mapped_column(
-        Float, server_default=text("0"), nullable=False
-    )
+    doc_count: Mapped[int] = mapped_column(BigInteger, server_default=text("0"), nullable=False)
+    avg_query_len: Mapped[float] = mapped_column(Float, server_default=text("0"), nullable=False)
     total_searches: Mapped[int] = mapped_column(
         BigInteger, server_default=text("0"), nullable=False
     )

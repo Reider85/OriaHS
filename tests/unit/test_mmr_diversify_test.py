@@ -121,17 +121,13 @@ class TestMMRDiversify:
         high_lambda = mmr_diversify(
             candidates, doc_vectors, lambda_param=0.95, lambda_adaptive=False
         )
-        low_lambda = mmr_diversify(
-            candidates, doc_vectors, lambda_param=0.1, lambda_adaptive=False
-        )
+        low_lambda = mmr_diversify(candidates, doc_vectors, lambda_param=0.1, lambda_adaptive=False)
         assert high_lambda != low_lambda
 
     def test_pure_relevance_keeps_original_order(self):
         """Test lambda=1.0 preserves the relevance ordering."""
         candidates, doc_vectors = _build_pool()
-        result = mmr_diversify(
-            candidates, doc_vectors, lambda_param=1.0, lambda_adaptive=False
-        )
+        result = mmr_diversify(candidates, doc_vectors, lambda_param=1.0, lambda_adaptive=False)
         assert [doc_id for doc_id, _ in result] == [doc_id for doc_id, _ in candidates]
 
     def test_adaptive_lambda_lowers_lambda(self):

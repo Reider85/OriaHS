@@ -32,9 +32,7 @@ def _no_dual_write(monkeypatch: pytest.MonkeyPatch) -> None:
         AsyncMock(return_value=None),
     )
     # Legacy single-embedding path by default; asymmetric tests opt back in.
-    monkeypatch.setattr(
-        settings.feature_flags, "asymmetric_indexing_enabled", False
-    )
+    monkeypatch.setattr(settings.feature_flags, "asymmetric_indexing_enabled", False)
 
 
 class _SessionCtx:
@@ -371,7 +369,9 @@ async def test_missing_document_raises_value_error() -> None:
 # --- PR-13 asymmetric indexing tests -----------------------------------------
 
 
-async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_asymmetric_indexing_multi_chunks_upsert_points(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Test asymmetric indexing with multiple chunks calls upsert_points and prune."""
 
     from app.embedding.chunking import DocumentChunk
@@ -395,8 +395,14 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
     embedded = AsyncMock()
     embedded.strategy = "multi"
     embedded.chunks = [
-        AsyncMock(chunk=DocumentChunk(text="chunk1", chunk_idx=0, section_type="body"), vector=_vector(1)[0]),
-        AsyncMock(chunk=DocumentChunk(text="chunk2", chunk_idx=1, section_type="body"), vector=_vector(2)[0]),
+        AsyncMock(
+            chunk=DocumentChunk(text="chunk1", chunk_idx=0, section_type="body"),
+            vector=_vector(1)[0],
+        ),
+        AsyncMock(
+            chunk=DocumentChunk(text="chunk2", chunk_idx=1, section_type="body"),
+            vector=_vector(2)[0],
+        ),
     ]
     embedding.embed_document.return_value = embedded
     worker, _ = _build_worker(session=session, qdrant=qdrant, embedding=embedding, cache=cache)
@@ -421,7 +427,9 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
     qdrant.prune_chunks.assert_awaited_once_with(doc.id, keep=2)
 
 
-async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_asymmetric_indexing_single_chunk_uses_upsert_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Test asymmetric indexing with single chunk uses upsert_point (backward compatibility)."""
     from app.embedding.chunking import DocumentChunk
 
@@ -444,7 +452,10 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
     embedded = AsyncMock()
     embedded.strategy = "single"
     embedded.chunks = [
-        AsyncMock(chunk=DocumentChunk(text="test", chunk_idx=0, section_type="document"), vector=_vector(1)[0])
+        AsyncMock(
+            chunk=DocumentChunk(text="test", chunk_idx=0, section_type="document"),
+            vector=_vector(1)[0],
+        )
     ]
     embedding.embed_document.return_value = embedded
     worker, _ = _build_worker(session=session, qdrant=qdrant, embedding=embedding, cache=cache)
@@ -462,7 +473,9 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
     qdrant.prune_chunks.assert_awaited_once_with(doc.id, keep=1)
 
 
-async def test_asymmetric_indexing_flag_off_uses_legacy_path(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_asymmetric_indexing_flag_off_uses_legacy_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Test asymmetric indexing disabled uses legacy embedding path."""
     from unittest.mock import patch
 
@@ -484,7 +497,7 @@ async def test_asymmetric_indexing_flag_off_uses_legacy_path(monkeypatch: pytest
     row = _row(content_hash="doc-hash")
 
     # Patch settings to disable asymmetric indexing
-    with patch('app.config.settings') as mock_settings:
+    with patch("app.config.settings") as mock_settings:
         mock_settings.feature_flags.asymmetric_indexing_enabled = False
 
         await worker._process_single(session, row)
@@ -510,7 +523,9 @@ async def test_asymmetric_indexing_fast_path_still_works(monkeypatch: pytest.Mon
     qdrant.get_point_content_hash.return_value = "same"  # Fast-path trigger
     embedding = AsyncMock()
     embedding.embed_document.side_effect = AssertionError("should not be called")
-    worker, _ = _build_worker(session=session, qdrant=qdrant, embedding=embedding, cache=AsyncMock())
+    worker, _ = _build_worker(
+        session=session, qdrant=qdrant, embedding=embedding, cache=AsyncMock()
+    )
     mark_done = AsyncMock()
     monkeypatch.setattr(outbox_mod, "mark_done", mark_done)
 

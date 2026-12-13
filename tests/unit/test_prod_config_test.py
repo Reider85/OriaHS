@@ -190,7 +190,7 @@ class TestNegativeCacheConfig:
         assert config.enabled is True
 
 
-class TestFeatureFlags:
+class TestFeatureFlagsEnvOverride:
     """Test FeatureFlags default values and env override."""
 
     def test_default_values(self):

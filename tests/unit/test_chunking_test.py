@@ -31,10 +31,7 @@ class TestChunkingService:
 
     def test_medium_content_weighted_strategy(self) -> None:
         """AC: 200-511 tokens → weighted strategy with title/body."""
-        service = ChunkingService(
-            short_threshold=5,
-            tokenizer=WhitespaceTokenizer()
-        )
+        service = ChunkingService(short_threshold=5, tokenizer=WhitespaceTokenizer())
 
         # Create content with ~200 "tokens" (words)
         content = " ".join([f"word{i}" for i in range(200)])
@@ -48,9 +45,9 @@ class TestChunkingService:
         """AC: 2000 tokens → multiple chunks with 50 overlap."""
         service = ChunkingService(
             chunk_size=10,  # Small for testing
-            overlap=5,     # 50% overlap
+            overlap=5,  # 50% overlap
             short_threshold=5,
-            tokenizer=WhitespaceTokenizer()
+            tokenizer=WhitespaceTokenizer(),
         )
 
         # Create content with ~2000 "tokens"
@@ -64,7 +61,7 @@ class TestChunkingService:
 
         # Check overlap between consecutive chunks
         for i in range(1, len(chunks)):
-            prev_words = chunks[i-1].text.split()
+            prev_words = chunks[i - 1].text.split()
             curr_words = chunks[i].text.split()
             # Should have overlap of 5 words (50% of chunk_size=10)
             overlap = len(set(prev_words[-5:]) & set(curr_words[:5]))
@@ -72,17 +69,10 @@ class TestChunkingService:
 
     def test_structured_content_with_abstract(self) -> None:
         """AC: structured doc with abstract → weighted with all sections."""
-        service = ChunkingService(
-            short_threshold=5,
-            tokenizer=WhitespaceTokenizer()
-        )
+        service = ChunkingService(short_threshold=5, tokenizer=WhitespaceTokenizer())
 
         attributes = {"abstract": "This is the abstract"}
-        chunks = service.chunk_document(
-            "Test Title",
-            "This is the body content.",
-            attributes
-        )
+        chunks = service.chunk_document("Test Title", "This is the body content.", attributes)
 
         assert len(chunks) == 1
         assert chunks[0].section_type == "weighted"
@@ -96,8 +86,7 @@ class TestChunkingService:
 
         # Test weighted average with weights 3:1
         result = ChunkingService.weighted_average(
-            {"title": emb1, "body": emb2},
-            {"title": 3.0, "body": 1.0}
+            {"title": emb1, "body": emb2}, {"title": 3.0, "body": 1.0}
         )
 
         # Expected: (3*emb1 + 1*emb2) / 4, then normalized
@@ -185,11 +174,7 @@ class TestDocumentChunk:
 
     def test_document_chunk_with_section_type(self) -> None:
         """Test DocumentChunk with explicit section type."""
-        chunk = DocumentChunk(
-            text="test",
-            chunk_idx=1,
-            section_type="body"
-        )
+        chunk = DocumentChunk(text="test", chunk_idx=1, section_type="body")
 
         assert chunk.section_type == "body"
 
@@ -203,7 +188,7 @@ class TestChunkPlan:
             strategy="single",
             embed_texts=["text1"],
             weights=None,
-            chunks=[DocumentChunk(text="text1", chunk_idx=0)]
+            chunks=[DocumentChunk(text="text1", chunk_idx=0)],
         )
 
         assert plan.strategy == "single"
@@ -236,8 +221,7 @@ class TestWeightedAverage:
         emb2 = np.array([0.0, 1.0])
 
         result = ChunkingService.weighted_average(
-            {"section1": emb1, "section2": emb2},
-            {"section1": 2.0, "section2": 1.0}
+            {"section1": emb1, "section2": emb2}, {"section1": 2.0, "section2": 1.0}
         )
 
         # Result should be normalized
@@ -252,8 +236,7 @@ class TestWeightedAverage:
         emb2 = np.array([0.0, 1.0])
 
         result = ChunkingService.weighted_average(
-            {"section1": emb1, "section2": emb2},
-            {"section1": 0.0, "section2": 1.0}
+            {"section1": emb1, "section2": emb2}, {"section1": 0.0, "section2": 1.0}
         )
 
         # Should equal emb2 (only non-zero weight)
@@ -315,7 +298,7 @@ class TestACTests:
         service = ChunkingService(
             chunk_size=100,  # For testing
             overlap=50,
-            tokenizer=WhitespaceTokenizer()
+            tokenizer=WhitespaceTokenizer(),
         )
 
         # Create content with ~2000 "tokens" (words)
@@ -325,7 +308,7 @@ class TestACTests:
         assert len(chunks) > 1
         # Verify overlap exists between consecutive chunks
         for i in range(1, len(chunks)):
-            prev_words = set(chunks[i-1].text.split()[-50:])
+            prev_words = set(chunks[i - 1].text.split()[-50:])
             curr_words = set(chunks[i].text.split()[:50])
             assert len(prev_words & curr_words) > 0  # Some overlap
 
@@ -335,8 +318,7 @@ class TestACTests:
         emb2 = np.array([0.8, 0.6])  # Unit vector
 
         result = ChunkingService.weighted_average(
-            {"title": emb1, "body": emb2},
-            {"title": 3.0, "body": 1.0}
+            {"title": emb1, "body": emb2}, {"title": 3.0, "body": 1.0}
         )
 
         # Check normalization

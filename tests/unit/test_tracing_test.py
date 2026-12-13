@@ -216,9 +216,7 @@ def test_counting_span_exporter_error():
     mock_wrapped.export.side_effect = RuntimeError("Test error")
 
     exporter = CountingSpanExporter(mock_wrapped, "test-job")
-    metric = metrics.otel_export_errors_total.labels(
-        job="test-job", error_type="RuntimeError"
-    )
+    metric = metrics.otel_export_errors_total.labels(job="test-job", error_type="RuntimeError")
     before = metric._value.get()
 
     # Mock spans
@@ -258,10 +256,11 @@ def test_tracer_provider_initialization():
     config = TracingConfig(sample_rate=0.5)
     feature_flags = FeatureFlags(tracing_enabled=True)
 
-    with patch("app.observability.tracing.TracerProvider") as mock_provider, \
-         patch("app.observability.tracing.OTLPSpanExporter") as mock_exporter, \
-         patch("app.observability.tracing.BatchSpanProcessor") as mock_processor:
-
+    with (
+        patch("app.observability.tracing.TracerProvider") as mock_provider,
+        patch("app.observability.tracing.OTLPSpanExporter") as mock_exporter,
+        patch("app.observability.tracing.BatchSpanProcessor") as mock_processor,
+    ):
         mock_provider.return_value = MagicMock()
         mock_exporter.return_value = MagicMock()
         mock_processor.return_value = MagicMock()
@@ -277,6 +276,7 @@ def test_tracer_provider_initialization():
         # Verify processor was added
         mock_provider.return_value.add_span_processor.assert_called_once()
 
+
 def test_logging_handler_setup():
     """Test that OTel logging handler is set up."""
     config = TracingConfig()
@@ -284,13 +284,12 @@ def test_logging_handler_setup():
 
     import logging as real_logging
 
-    with patch("app.observability.tracing.stdlib_logging") as mock_logging, \
-         patch("app.observability.tracing.structlog"):
-
+    with (
+        patch("app.observability.tracing.stdlib_logging") as mock_logging,
+        patch("app.observability.tracing.structlog"),
+    ):
         mock_logging.INFO = real_logging.INFO
-        mock_logging.getLogger.return_value.getEffectiveLevel.return_value = (
-            real_logging.INFO
-        )
+        mock_logging.getLogger.return_value.getEffectiveLevel.return_value = real_logging.INFO
 
         setup_tracing(MagicMock(), config, feature_flags)
 
@@ -304,7 +303,6 @@ def test_structlog_processor_added():
     feature_flags = FeatureFlags(tracing_enabled=True)
 
     with patch("app.observability.tracing.structlog") as mock_structlog:
-
         setup_tracing(MagicMock(), config, feature_flags)
 
         # Verify OTel processor was added

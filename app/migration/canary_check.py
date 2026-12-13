@@ -64,13 +64,13 @@ def compute_canary_report(
     max_threshold: float = 0.95,
 ) -> CanaryReport:
     """Compute canary similarity report from old vectors and new embeddings.
-    
+
     Args:
         old_vectors: List of Qdrant point structs with vectors
         new_embeddings: List of new embedding vectors
         min_threshold: Minimum similarity threshold (default: 0.6)
         max_threshold: Maximum average similarity threshold (default: 0.95)
-    
+
     Returns:
         CanaryReport with similarity statistics and pass/fail status
     """
@@ -143,7 +143,7 @@ async def run_canary_check(
     max_threshold: float = 0.95,
 ) -> CanaryReport:
     """Run canary check by sampling documents and comparing embeddings.
-    
+
     Args:
         session: Database session
         migration_id: Migration ID for reporting
@@ -152,15 +152,13 @@ async def run_canary_check(
         percentage: Percentage of documents to sample
         min_threshold: Minimum similarity threshold
         max_threshold: Maximum average similarity threshold
-    
+
     Returns:
         CanaryReport with results
     """
     # Sample documents
     total_docs = await session.scalar(
-        select(func.count())
-        .select_from(Document.__table__)
-        .where(Document.deleted_at.is_(None))
+        select(func.count()).select_from(Document.__table__).where(Document.deleted_at.is_(None))
     )
 
     target_count = max(1, int((total_docs or 0) * percentage))
@@ -175,8 +173,7 @@ async def run_canary_check(
             select(Document.id)
             .where(
                 Document.deleted_at.is_(None),
-                func.abs(func.hashtext(Document.external_ref)) % 100
-                <= percentage * 100,
+                func.abs(func.hashtext(Document.external_ref)) % 100 <= percentage * 100,
             )
             .order_by(func.md5(Document.external_ref))
             .limit(target_count)
@@ -202,9 +199,7 @@ async def run_canary_check(
     )
 
     # Get document contents for new embeddings
-    documents = (
-        await session.scalars(select(Document).where(Document.id.in_(doc_ids)))
-    ).all()
+    documents = (await session.scalars(select(Document).where(Document.id.in_(doc_ids)))).all()
 
     # Create content-to-id mapping
     content_to_id = {doc.content: doc.id for doc in documents}
@@ -262,15 +257,9 @@ async def run_canary_check(
     )
 
     # Update metrics
-    migration_canary_similarity.labels(
-        migration_id=migration_id, kind="avg"
-    ).set(avg_sim)
-    migration_canary_similarity.labels(
-        migration_id=migration_id, kind="min"
-    ).set(min_sim)
-    migration_canary_similarity.labels(
-        migration_id=migration_id, kind="max"
-    ).set(max_sim)
+    migration_canary_similarity.labels(migration_id=migration_id, kind="avg").set(avg_sim)
+    migration_canary_similarity.labels(migration_id=migration_id, kind="min").set(min_sim)
+    migration_canary_similarity.labels(migration_id=migration_id, kind="max").set(max_sim)
 
     logger.info(
         "Canary check completed",
@@ -296,7 +285,7 @@ async def run_canary_check(
 
 def _cosine_similarity(vec1: list[float], vec2: list[float]) -> float:
     """Compute cosine similarity between two vectors."""
-    dot_product = sum(a * b for a, b in zip(vec1, vec2))
+    dot_product = sum(a * b for a, b in zip(vec1, vec2, strict=False))
     norm1 = sum(a * a for a in vec1) ** 0.5
     norm2 = sum(b * b for b in vec2) ** 0.5
 
@@ -327,8 +316,7 @@ async def sample_document_ids(
             select(Document.id)
             .where(
                 Document.deleted_at.is_(None),
-                func.abs(func.hashtext(Document.external_ref)) % 100
-                <= percentage * 100,
+                func.abs(func.hashtext(Document.external_ref)) % 100 <= percentage * 100,
             )
             .order_by(func.md5(Document.external_ref))
             .limit(target_count)

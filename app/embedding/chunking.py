@@ -51,10 +51,16 @@ class HuggingFaceTokenizer:
         if self._tokenizer is None:
             try:
                 from transformers import AutoTokenizer
-                self._tokenizer = AutoTokenizer.from_pretrained(self.model_name, local_files_only=False)
+
+                self._tokenizer = AutoTokenizer.from_pretrained(
+                    self.model_name, local_files_only=False
+                )
                 logger.info("Loaded HuggingFace tokenizer for chunking", {"model": self.model_name})
             except Exception as e:
-                logger.warning("Failed to load HuggingFace tokenizer, falling back to whitespace", {"error": str(e)})
+                logger.warning(
+                    "Failed to load HuggingFace tokenizer, falling back to whitespace",
+                    {"error": str(e)},
+                )
                 raise
 
     def encode(self, text: str) -> list[int]:
@@ -181,19 +187,12 @@ class ChunkingService:
             weights = None  # No aggregation needed
 
             chunks = [
-                DocumentChunk(
-                    text=chunk_text,
-                    chunk_idx=i,
-                    section_type="body"
-                )
+                DocumentChunk(text=chunk_text, chunk_idx=i, section_type="body")
                 for i, chunk_text in enumerate(chunk_texts)
             ]
 
             return ChunkPlan(
-                strategy="multi",
-                embed_texts=chunk_texts,
-                weights=weights,
-                chunks=chunks
+                strategy="multi", embed_texts=chunk_texts, weights=weights, chunks=chunks
             )
 
         elif abstract is not None:
@@ -205,15 +204,12 @@ class ChunkingService:
                 DocumentChunk(
                     text=title + "\n" + abstract + "\n" + content,
                     chunk_idx=0,
-                    section_type="weighted"
+                    section_type="weighted",
                 )
             ]
 
             return ChunkPlan(
-                strategy="weighted",
-                embed_texts=embed_texts,
-                weights=weights,
-                chunks=chunks
+                strategy="weighted", embed_texts=embed_texts, weights=weights, chunks=chunks
             )
 
         elif content_tokens >= self.short_threshold:
@@ -222,18 +218,11 @@ class ChunkingService:
             weights = [3.0, 1.0]  # title ×3, body ×1
 
             chunks = [
-                DocumentChunk(
-                    text=title + "\n" + content,
-                    chunk_idx=0,
-                    section_type="weighted"
-                )
+                DocumentChunk(text=title + "\n" + content, chunk_idx=0, section_type="weighted")
             ]
 
             return ChunkPlan(
-                strategy="weighted",
-                embed_texts=embed_texts,
-                weights=weights,
-                chunks=chunks
+                strategy="weighted", embed_texts=embed_texts, weights=weights, chunks=chunks
             )
 
         else:
@@ -242,21 +231,16 @@ class ChunkingService:
             weights = None
 
             chunks = [
-                DocumentChunk(
-                    text=title + "\n" + content,
-                    chunk_idx=0,
-                    section_type="document"
-                )
+                DocumentChunk(text=title + "\n" + content, chunk_idx=0, section_type="document")
             ]
 
             return ChunkPlan(
-                strategy="single",
-                embed_texts=embed_texts,
-                weights=weights,
-                chunks=chunks
+                strategy="single", embed_texts=embed_texts, weights=weights, chunks=chunks
             )
 
-    def chunk_document(self, title: str, content: str, attributes: dict[str, Any] | None = None) -> list[DocumentChunk]:
+    def chunk_document(
+        self, title: str, content: str, attributes: dict[str, Any] | None = None
+    ) -> list[DocumentChunk]:
         """Chunk a document for embedding (AC-compatible interface).
 
         Returns:
@@ -266,7 +250,9 @@ class ChunkingService:
         return plan.chunks
 
     @classmethod
-    def weighted_average(cls, section_embeddings: dict[str, np.ndarray], weights: dict[str, float]) -> np.ndarray:
+    def weighted_average(
+        cls, section_embeddings: dict[str, np.ndarray], weights: dict[str, float]
+    ) -> np.ndarray:
         """Compute weighted average of section embeddings, then normalize.
 
         Args:

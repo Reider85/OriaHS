@@ -40,102 +40,60 @@ def create_parser() -> argparse.ArgumentParser:
 
     # Init command
     init_parser = subparsers.add_parser("init", help="Initialize new migration")
-    init_parser.add_argument(
-        "--model",
-        required=True,
-        help="New model name (e.g., bge-m3-v2)"
-    )
-    init_parser.add_argument(
-        "--dimension",
-        type=int,
-        required=True,
-        help="New model dimension"
-    )
-    init_parser.add_argument(
-        "--hf-model",
-        help="HF model ID (default: model name)"
-    )
+    init_parser.add_argument("--model", required=True, help="New model name (e.g., bge-m3-v2)")
+    init_parser.add_argument("--dimension", type=int, required=True, help="New model dimension")
+    init_parser.add_argument("--hf-model", help="HF model ID (default: model name)")
 
     # Canary command
     canary_parser = subparsers.add_parser("canary", help="Run canary reindex")
-    canary_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
+    canary_parser.add_argument("migration_id", help="Migration ID")
     canary_parser.add_argument(
         "--percentage",
         type=float,
         default=0.01,
-        help="Percentage of documents to sample (default: 0.01)"
+        help="Percentage of documents to sample (default: 0.01)",
     )
 
     # Snapshot command
     snapshot_parser = subparsers.add_parser("snapshot", help="Create Qdrant snapshot")
+    snapshot_parser.add_argument("migration_id", help="Migration ID")
     snapshot_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
-    snapshot_parser.add_argument(
-        "--collection",
-        help="Collection name (default: migration's new collection)"
+        "--collection", help="Collection name (default: migration's new collection)"
     )
 
     # Backfill command
     backfill_parser = subparsers.add_parser("backfill", help="Backfill documents")
+    backfill_parser.add_argument("migration_id", help="Migration ID")
     backfill_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
-    backfill_parser.add_argument(
-        "--batch-size",
-        type=int,
-        default=50,
-        help="Batch size for processing (default: 50)"
+        "--batch-size", type=int, default=50, help="Batch size for processing (default: 50)"
     )
 
     # Promote command
     promote_parser = subparsers.add_parser("promote", help="Promote migration")
-    promote_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
+    promote_parser.add_argument("migration_id", help="Migration ID")
 
     # Rollback command
     rollback_parser = subparsers.add_parser("rollback", help="Rollback migration")
+    rollback_parser.add_argument("migration_id", help="Migration ID")
     rollback_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
-    rollback_parser.add_argument(
-        "--restore-snapshot",
-        action="store_true",
-        help="Restore snapshot during rollback"
+        "--restore-snapshot", action="store_true", help="Restore snapshot during rollback"
     )
 
     # Cleanup command
     cleanup_parser = subparsers.add_parser("cleanup", help="Clean up old collection")
+    cleanup_parser.add_argument("migration_id", help="Migration ID")
     cleanup_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
-    cleanup_parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Force cleanup regardless of stable period"
+        "--force", action="store_true", help="Force cleanup regardless of stable period"
     )
 
     # Status command
     status_parser = subparsers.add_parser("status", help="Show migration status")
-    status_parser.add_argument(
-        "migration_id",
-        help="Migration ID"
-    )
+    status_parser.add_argument("migration_id", help="Migration ID")
 
     # Full reindex command
     reindex_parser = subparsers.add_parser("full-reindex", help="Full reindex from PostgreSQL")
     reindex_parser.add_argument(
-        "--collection",
-        help="Collection name (default: default collection)"
+        "--collection", help="Collection name (default: default collection)"
     )
 
     return parser

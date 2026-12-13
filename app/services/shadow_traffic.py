@@ -4,7 +4,7 @@ ARCHITECT §11.6, PR-08: Shadow traffic (параллельный расчёт �
 
 This module provides the ShadowTrafficService for:
 - Parallel execution of alternative search strategies
-- Comparison of results vs production strategy  
+- Comparison of results vs production strategy
 - Logging of shadow variants for analysis
 - Configurable experiment activation and sampling
 """
@@ -37,7 +37,7 @@ class ShadowResult:
 
 class ShadowTrafficService:
     """Shadow traffic service for parallel strategy evaluation.
-    
+
     Executes alternative search strategies in parallel with production strategy
     without affecting client response. Logs both control and treatment results
     for analysis.
@@ -53,7 +53,7 @@ class ShadowTrafficService:
 
     def should_sample(self) -> str | None:
         """Determine if shadow traffic should run for this request.
-        
+
         Returns:
             experiment_id if shadow should run, None otherwise.
         """
@@ -75,13 +75,13 @@ class ShadowTrafficService:
 
     def parse_strategy(self, strategy_str: str) -> dict[str, Any]:
         """Parse strategy string into parameter overlay.
-        
+
         Args:
             strategy_str: Strategy string like "weighted+rerank"
-            
+
         Returns:
             Parameter dict for overlay on request
-            
+
         Raises:
             ValueError: For unknown strategy tokens
         """
@@ -101,8 +101,8 @@ class ShadowTrafficService:
             elif token.startswith("alpha:"):
                 try:
                     params["alpha"] = float(token.split(":")[1])
-                except (ValueError, IndexError):
-                    raise ValueError(f"Invalid alpha value in strategy: {token}")
+                except (ValueError, IndexError) as exc:
+                    raise ValueError(f"Invalid alpha value in strategy: {token}") from exc
             else:
                 raise ValueError(f"Unknown strategy token: {token}")
 
@@ -114,14 +114,14 @@ class ShadowTrafficService:
         orchestrator: Any,
     ) -> ShadowResult:
         """Execute shadow traffic with control and treatment strategies.
-        
+
         Args:
             request: Original search request
             orchestrator: Search orchestrator instance
-            
+
         Returns:
             ShadowResult with control and treatment responses
-            
+
         Raises:
             ShadowControlError: If control search fails (should be caught by caller)
         """
@@ -132,28 +132,25 @@ class ShadowTrafficService:
         for i, strategy_str in enumerate(self.config.strategies):
             try:
                 params = self.parse_strategy(strategy_str)
-                variant_name = "treatment" if len(self.config.strategies) == 1 else f"treatment_{i+1}"
+                variant_name = (
+                    "treatment" if len(self.config.strategies) == 1 else f"treatment_{i + 1}"
+                )
                 treatment_requests[variant_name] = request.model_copy(update=params)
             except ValueError as e:
                 metrics.shadow_traffic_errors_total.labels(
                     reason="strategy_parse_error",
                     experiment_id=self.config.experiment_id,
                 ).inc()
-                raise ValueError(f"Invalid strategy '{strategy_str}': {e}")
+                raise ValueError(f"Invalid strategy '{strategy_str}': {e}") from e
 
         # Create fresh orchestrators for concurrent execution
         # Each search needs its own session (asyncpg not concurrency-safe)
         control_orchestrator = orchestrator.fork()
-        treatment_orchestrators = {
-            name: orchestrator.fork() for name in treatment_requests
-        }
+        treatment_orchestrators = {name: orchestrator.fork() for name in treatment_requests}
 
         # Execute control and treatment searches concurrently with timeouts
         control_task = asyncio.create_task(
-            control_orchestrator.search(
-                treatment_requests.get("control", request),
-                _internal=True
-            )
+            control_orchestrator.search(treatment_requests.get("control", request), _internal=True)
         )
 
         treatment_tasks = {}
@@ -204,7 +201,7 @@ class ShadowTrafficService:
                 continue
             treatment_responses[name] = task.result()
 
-# Record successful shadow execution
+        # Record successful shadow execution
         latency_ms = int((asyncio.get_event_loop().time() - start_time) * 1000)
         for treatment_name in treatment_responses:
             metrics.shadow_traffic_total.labels(
@@ -232,11 +229,11 @@ class ShadowTrafficService:
         experiment_id: str,
     ) -> None:
         """Log shadow traffic results to search_events table.
-        
+
         Args:
             shadow_result: Result from shadow execution
             user_id: User ID for logging
-            tenant_id: Tenant ID for logging  
+            tenant_id: Tenant ID for logging
             experiment_id: Experiment ID for logging
         """
         from app.config import get_settings
@@ -248,17 +245,17 @@ class ShadowTrafficService:
         async with async_session_factory() as session:
             # Log control response
             await queries.insert_search_event(
-                    session,
-                    user_id=user_id,
-                    tenant_id=tenant_id,
-                    query_text=shadow_result.request.query,
-                    query_lang=None,  # Not available in SearchRequest
-                    top_doc_ids=[str(hit.doc_id) for hit in shadow_result.control.hits],
-                    fusion_strategy=shadow_result.request.fusion,
-                    experiment_id=experiment_id,
-                    variant="control",
-                    latency_ms=shadow_result.control.latency_ms,
-                )
+                session,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                query_text=shadow_result.request.query,
+                query_lang=None,  # Not available in SearchRequest
+                top_doc_ids=[str(hit.doc_id) for hit in shadow_result.control.hits],
+                fusion_strategy=shadow_result.request.fusion,
+                experiment_id=experiment_id,
+                variant="control",
+                latency_ms=shadow_result.control.latency_ms,
+            )
 
             # Log each treatment response
             for variant_name, treatment_response in shadow_result.treatments.items():
@@ -280,4 +277,5 @@ class ShadowTrafficService:
 
 class ShadowControlError(Exception):
     """Exception raised when control search fails in shadow traffic."""
+
     pass

@@ -272,7 +272,7 @@ class ClickRequest(BaseModel):
 
 class ShadowExperimentCreate(BaseModel):
     """Body of ``POST /experiments/shadow`` (PR-08).
-    
+
     Creates a shadow traffic experiment for parallel strategy evaluation.
     """
 

@@ -135,15 +135,11 @@ async def get_adaptive_k(
 
         cached = await redis_client.get(cache_key)
         if cached is not None:
-            stats: TenantSearchStat | None = _stats_from_doc_count(
-                tenant_id, int(cached)
-            )
+            stats: TenantSearchStat | None = _stats_from_doc_count(tenant_id, int(cached))
         else:
             stats = await tenant_stats_queries.get(session, tenant_id)
             if stats is not None:
-                await redis_client.set(
-                    cache_key, stats.doc_count, ex=DOC_COUNT_CACHE_TTL_SECONDS
-                )
+                await redis_client.set(cache_key, stats.doc_count, ex=DOC_COUNT_CACHE_TTL_SECONDS)
 
         if stats is None:
             # New tenant: no stats row yet — static K fallback (PR-10 constraint).

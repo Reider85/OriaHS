@@ -61,7 +61,7 @@ async def get_latest_promoted(session: AsyncSession) -> ModelMigration | None:
 
 async def get_dual_write_targets(session: AsyncSession) -> list[tuple[str, str]] | None:
     """Get dual-write targets if a promoted migration exists.
-    
+
     Returns list of (collection, model_name) tuples for dual-write.
     Returns None if no promoted migration exists.
     """
@@ -84,10 +84,10 @@ async def get_active_search_target(
     session: AsyncSession, force_refresh: bool = False
 ) -> tuple[str, str]:
     """Get active search target (collection, model_name).
-    
+
     If a promoted migration exists, returns new collection and model.
     Otherwise, returns default from settings.
-    
+
     Uses 30s TTL cache to avoid DB hits on every request.
     """
     cache_key = "active_search_target"
@@ -182,18 +182,14 @@ async def update_backfill_progress(
     migration.backfill_total = total
 
     # Update progress metric
-    migration_backfill_progress.labels(
-        migration_id=str(migration_id)
-    ).set(processed)
+    migration_backfill_progress.labels(migration_id=str(migration_id)).set(processed)
 
     # Update speed metric if we have progress
     if processed > 0 and old_processed < processed:
         elapsed = (datetime.now() - migration.created_at).total_seconds()
         if elapsed > 0:
             speed = (processed - old_processed) / elapsed * 3600  # docs/hour
-            migration_backfill_speed.labels(
-                migration_id=str(migration_id)
-            ).set(speed)
+            migration_backfill_speed.labels(migration_id=str(migration_id)).set(speed)
 
     await session.commit()
 
@@ -228,9 +224,7 @@ async def mark_cleaned(session: AsyncSession, migration_id: uuid.UUID) -> None:
     )
 
 
-async def set_snapshot_s3_key(
-    session: AsyncSession, migration_id: uuid.UUID, s3_key: str
-) -> None:
+async def set_snapshot_s3_key(session: AsyncSession, migration_id: uuid.UUID, s3_key: str) -> None:
     """Set S3 snapshot key for the migration."""
     migration = await get_migration(session, migration_id)
     if migration:
@@ -239,9 +233,7 @@ async def set_snapshot_s3_key(
 
 
 async def list_migrations(
-    session: AsyncSession,
-    limit: int = 50,
-    status: MigrationStatus | None = None
+    session: AsyncSession, limit: int = 50, status: MigrationStatus | None = None
 ) -> list[ModelMigration]:
     """List migrations with optional status filter."""
     query = select(ModelMigration).order_by(ModelMigration.created_at.desc())
@@ -256,7 +248,7 @@ async def is_cleanup_allowed(
     session: AsyncSession, migration_id: uuid.UUID, force: bool = False
 ) -> bool:
     """Check if cleanup is allowed for a migration.
-    
+
     Cleanup is allowed if:
     - Migration is promoted AND (force OR promoted_at + stable_days <= now)
     """

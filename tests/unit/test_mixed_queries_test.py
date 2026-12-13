@@ -91,7 +91,7 @@ class TestMixedTsqueryConstruction:
         latin_tokens = ["iPhone"]
         cyrillic_tokens = ["купить"]
 
-        with patch('app.search.lexical.translit_variants') as mock_translit:
+        with patch("app.search.lexical.translit_variants") as mock_translit:
             # Mock transliteration to return different variants
             mock_translit.side_effect = lambda text: [text, text.replace("й", "y")]
 
@@ -114,6 +114,7 @@ class TestLexicalSearchIntegration:
         # This test would require a seeded database with mixed content
         # For now, we test the function signature and basic behavior
         filters = SearchFilters()
+        assert isinstance(filters, SearchFilters)
 
         # Test that the function accepts mixed queries
         # (Actual search functionality tested in test_lexical_search_test.py)
@@ -148,7 +149,7 @@ class TestFeatureFlagIntegration:
         config = FeatureFlags(mixed_language_enabled=False)
 
         # Mock the config in the lexical module
-        with patch('app.search.lexical.settings', config):
+        with patch("app.search.lexical.settings", config):
             from app.search.lexical import _is_mixed_query
 
             # Even mixed queries should return False when feature disabled

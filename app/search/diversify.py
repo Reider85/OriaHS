@@ -109,9 +109,7 @@ def _greedy_select(
         return []
 
     ids = [candidate[0] for candidate in candidates]
-    matrix = _unit_rows(
-        np.asarray([doc_vectors[doc_id] for doc_id in ids], dtype=np.float32)
-    )
+    matrix = _unit_rows(np.asarray([doc_vectors[doc_id] for doc_id in ids], dtype=np.float32))
     relevance = np.asarray([candidate[2] for candidate in candidates], dtype=np.float32)
 
     remaining = np.ones(len(ids), dtype=bool)

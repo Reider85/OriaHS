@@ -62,7 +62,7 @@ class QdrantService:
         collection_name: str | None = None,
     ) -> None:
         """Upsert one vector + payload point (idempotent by ``doc_id``).
-        
+
         Args:
             doc_id: Document ID
             vector: Embedding vector
@@ -80,11 +80,9 @@ class QdrantService:
             points=[point],
         )
 
-    async def delete_point(
-        self, doc_id: UUID, collection_name: str | None = None
-    ) -> None:
+    async def delete_point(self, doc_id: UUID, collection_name: str | None = None) -> None:
         """Remove all points for ``doc_id`` (idempotent — missing points are OK).
-        
+
         Args:
             doc_id: Document ID
             collection_name: Optional collection name (default: service's collection)
@@ -97,7 +95,7 @@ class QdrantService:
         collection_name: str | None = None,
     ) -> None:
         """Upsert multiple points to a collection.
-        
+
         Args:
             points: List of PointStruct objects
             collection_name: Optional collection name (default: service's collection)
@@ -125,7 +123,7 @@ class QdrantService:
 
     async def delete_collection(self, collection_name: str) -> None:
         """Delete a collection.
-        
+
         Args:
             collection_name: Name of the collection to delete
         """
@@ -135,17 +133,14 @@ class QdrantService:
         self, doc_id: UUID, collection_name: str | None = None
     ) -> None:
         """Remove all points for a document ID using filter (idempotent).
-        
+
         Args:
             doc_id: Document ID
             collection_name: Optional collection name (default: service's collection)
         """
         collection = collection_name or self._collection
         filter_condition = qmodels.Filter(
-            must=[qmodels.FieldCondition(
-                key="doc_id",
-                match=qmodels.MatchValue(value=str(doc_id))
-            )]
+            must=[qmodels.FieldCondition(key="doc_id", match=qmodels.MatchValue(value=str(doc_id)))]
         )
         await self._client.delete(
             collection_name=collection,
@@ -156,7 +151,7 @@ class QdrantService:
         self, doc_id: UUID, keep: int, collection_name: str | None = None
     ) -> None:
         """Remove stale chunks beyond keep count (idempotent).
-        
+
         Args:
             doc_id: Document ID
             keep: Number of chunks to keep (chunks with chunk_idx >= keep are deleted)
@@ -165,14 +160,8 @@ class QdrantService:
         collection = collection_name or self._collection
         filter_condition = qmodels.Filter(
             must=[
-                qmodels.FieldCondition(
-                    key="doc_id",
-                    match=qmodels.MatchValue(value=str(doc_id))
-                ),
-                qmodels.FieldCondition(
-                    key="chunk_idx",
-                    range=qmodels.Range(gte=keep)
-                )
+                qmodels.FieldCondition(key="doc_id", match=qmodels.MatchValue(value=str(doc_id))),
+                qmodels.FieldCondition(key="chunk_idx", range=qmodels.Range(gte=keep)),
             ]
         )
         await self._client.delete(
@@ -182,10 +171,10 @@ class QdrantService:
 
     async def collection_exists(self, collection_name: str) -> bool:
         """Check if a collection exists.
-        
+
         Args:
             collection_name: Name of the collection to check
-        
+
         Returns:
             True if collection exists, False otherwise
         """
@@ -197,10 +186,10 @@ class QdrantService:
 
     async def get_collection_info(self, collection_name: str) -> dict[str, Any]:
         """Get collection information.
-        
+
         Args:
             collection_name: Name of the collection
-        
+
         Returns:
             Dictionary with collection information
         """
@@ -214,7 +203,7 @@ class QdrantService:
                 "vector_size": collection_info.config.params.vectors.size,
                 "distance": collection_info.config.params.vectors.distance,
                 "replication_factor": collection_info.config.replication_factor,
-            }
+            },
         }
 
     async def retrieve_points(
@@ -225,13 +214,13 @@ class QdrantService:
         with_payload: bool = True,
     ) -> list[qmodels.PointStruct]:
         """Retrieve points by document IDs.
-        
+
         Args:
             doc_ids: List of document IDs
             collection_name: Optional collection name (default: service's collection)
             with_vector: Whether to include vectors in response
             with_payload: Whether to include payload in response
-        
+
         Returns:
             List of PointStruct objects
         """
@@ -259,11 +248,11 @@ class QdrantService:
         self, collection_name: str, name: str | None = None
     ) -> qmodels.SnapshotDescription:
         """Create a snapshot of a collection.
-        
+
         Args:
             collection_name: Name of the collection to snapshot
             name: Optional snapshot name (default: auto-generated)
-        
+
         Returns:
             Snapshot description
         """
@@ -273,12 +262,12 @@ class QdrantService:
         self, snapshot_name: str, collection_name: str, location: str | None = None
     ) -> str:
         """Download a snapshot to local file.
-        
+
         Args:
             snapshot_name: Name of the snapshot
             collection_name: Name of the collection
             location: Optional download location (default: temp file)
-        
+
         Returns:
             Path to the downloaded snapshot file
         """
@@ -299,10 +288,10 @@ class QdrantService:
         self,
         collection_name: str,
         snapshot_path: str,
-        timeout: int = 300,
+        timeout: int = 300,  # noqa: ASYNC109
     ) -> None:
         """Restore a collection from a snapshot.
-        
+
         Args:
             collection_name: Name of the collection to restore
             snapshot_path: Path to the snapshot file
@@ -317,17 +306,18 @@ class QdrantService:
     @staticmethod
     def chunk_point_id(doc_id: UUID, chunk_idx: int) -> str:
         """Generate Qdrant point ID for a chunk.
-        
+
         Args:
             doc_id: Document UUID
             chunk_idx: Chunk index (0 for single chunk)
-            
+
         Returns:
             Qdrant point ID (string UUID)
         """
         import uuid
+
         NAMESPACE_URL = uuid.NAMESPACE_URL
-        
+
         if chunk_idx == 0:
             return str(doc_id)  # Backward compatibility for chunk 0
         else:

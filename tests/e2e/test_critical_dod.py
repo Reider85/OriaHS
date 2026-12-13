@@ -377,7 +377,7 @@ async def test_critical_dod_3_nightly_eval_regression(wired_app):
     import json
 
     eval_path = "eval/test_dataset.jsonl"
-    with open(eval_path, "w") as f:
+    with open(eval_path, "w") as f:  # noqa: ASYNC230
         for query in eval_dataset:
             f.write(json.dumps(query) + "\n")
 
@@ -451,7 +451,7 @@ async def test_critical_dod_3_nightly_eval_regression(wired_app):
         # Clean up test dataset
         import os
 
-        if os.path.exists(eval_path):
+        if os.path.exists(eval_path):  # noqa: ASYNC240
             os.remove(eval_path)
 
 

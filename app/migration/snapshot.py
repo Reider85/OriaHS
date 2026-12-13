@@ -33,11 +33,11 @@ class SnapshotManager:
         s3_prefix: str = "snapshots",
     ) -> str:
         """Create Qdrant snapshot and upload to S3.
-        
+
         Args:
             collection: Collection name to snapshot
             s3_prefix: S3 prefix for the snapshot (default: "snapshots")
-        
+
         Returns:
             S3 key for the uploaded snapshot
         """
@@ -83,10 +83,10 @@ class SnapshotManager:
         self,
         collection: str,
         s3_key: str,
-        timeout: int = 300,
+        timeout: int = 300,  # noqa: ASYNC109
     ) -> None:
         """Restore Qdrant collection from S3 snapshot.
-        
+
         Args:
             collection: Collection to restore
             s3_key: S3 key of the snapshot
@@ -153,10 +153,10 @@ class SnapshotManager:
 
     async def list_snapshots(self, collection: str | None = None) -> list[dict[str, Any]]:
         """List available snapshots.
-        
+
         Args:
             collection: Optional collection name filter
-        
+
         Returns:
             List of snapshot information dictionaries
         """
@@ -167,19 +167,21 @@ class SnapshotManager:
 
         result = []
         for snapshot in snapshots.snapshots:
-            result.append({
-                "name": snapshot.name,
-                "collection_name": snapshot.collection_name,
-                "size_bytes": snapshot.size,
-                "created_at": snapshot.created_at,
-                "location": snapshot.location,
-            })
+            result.append(
+                {
+                    "name": snapshot.name,
+                    "collection_name": snapshot.collection_name,
+                    "size_bytes": snapshot.size,
+                    "created_at": snapshot.created_at,
+                    "location": snapshot.location,
+                }
+            )
 
         return result
 
     async def delete_snapshot(self, snapshot_name: str) -> None:
         """Delete a snapshot from Qdrant.
-        
+
         Args:
             snapshot_name: Name of the snapshot to delete
         """

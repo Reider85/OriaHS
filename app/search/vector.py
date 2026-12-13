@@ -178,7 +178,7 @@ async def vector_search(
                 overfetch_limit = min(k * 3, 200)
             else:
                 overfetch_limit = k
-                
+
             scored = await asyncio.wait_for(
                 qdrant_client.search(
                     collection_name=collection_name,
@@ -228,7 +228,7 @@ async def vector_search(
     best_scores: dict[UUID, float] = {}
     best_order: list[UUID] = []
     aggregation_used = False
-    
+
     for doc_id, point in pairs:
         score = point.score
         if doc_id in best_scores:
@@ -238,11 +238,11 @@ async def vector_search(
         else:
             best_scores[doc_id] = score
             best_order.append(doc_id)
-    
+
     # Emit aggregation metric if any doc had multiple chunks
     if aggregation_used:
         metrics.vector_search_chunk_aggregation_total.inc()
-    
+
     # Load titles for distinct doc_ids only
     titles = await _load_titles(session, best_order)
 
@@ -258,6 +258,6 @@ async def vector_search(
                 content_snippet=snippet,
             )
         )
-    
+
     # Truncate to original k after aggregation (preserve expected behavior)
     return hits[:k]

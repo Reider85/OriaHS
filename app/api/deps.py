@@ -95,7 +95,7 @@ def get_ab_testing_service(
 
 def get_shadow_traffic_service() -> "ShadowTrafficService":
     """Factory for ShadowTrafficService (cached singleton).
-    
+
     Shadow traffic service is cached since it holds configuration and doesn't
     need per-request state.
     """

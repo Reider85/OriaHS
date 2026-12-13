@@ -82,10 +82,10 @@ async def index_status(
     # Validate UUID format (FastAPI won't auto-validate str path param)
     try:
         doc_id = UUID(token)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid token format"
-        )
+        ) from exc
 
     status_val = await outbox.get_status_by_document_id(session, doc_id)
     if status_val is None:

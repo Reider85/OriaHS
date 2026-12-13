@@ -43,7 +43,7 @@ class BackfillWorker:
 
     async def process_all_documents(self) -> dict[str, Any]:
         """Process all documents with new model embeddings.
-        
+
         Returns backfill report with progress and performance metrics.
         """
         # Get total document count
@@ -76,7 +76,7 @@ class BackfillWorker:
             # Process batch with semaphore for concurrency control
             await self.semaphore.acquire()
             try:
-                batch_result = await self._process_batch(batch_docs, processed)
+                await self._process_batch(batch_docs, processed)
                 processed += len(batch_docs)
                 batch_count += 1
 
@@ -104,12 +104,12 @@ class BackfillWorker:
         # Final metrics
         elapsed = (datetime.now() - start_time).total_seconds()
         speed = total_docs / elapsed * 3600 if elapsed > 0 else 0
-        estimated_remaining = 0 if processed >= total_docs else (total_docs - processed) / speed * 3600
+        estimated_remaining = (
+            0 if processed >= total_docs else (total_docs - processed) / speed * 3600
+        )
 
         # Update final progress
-        migration_backfill_progress.labels(
-            migration_id=self.migration_id
-        ).set(total_docs)
+        migration_backfill_progress.labels(migration_id=self.migration_id).set(total_docs)
 
         logger.info(
             "Backfill completed",
@@ -134,7 +134,7 @@ class BackfillWorker:
 
     async def _process_batch(self, batch_docs: list[Document], offset: int) -> dict[str, Any]:
         """Process a single batch of documents.
-        
+
         Extracts contents, generates embeddings, and upserts to Qdrant.
         """
         batch_start = datetime.now()
@@ -182,7 +182,7 @@ class BackfillWorker:
 
     async def _simulate_upsert(self, points: list[qdrant_models.PointStruct]) -> None:
         """Simulate Qdrant upsert for testing.
-        
+
         In production, this would call the actual Qdrant client.
         """
         # Simulate network delay

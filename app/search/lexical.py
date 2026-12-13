@@ -117,7 +117,9 @@ async def lexical_search(
         try:
             # Normalize query and check for mixed language
             normalized_query = normalize_query(query)
-            mixed_language = settings.feature_flags.mixed_language_enabled and _is_mixed_query(normalized_query)
+            mixed_language = settings.feature_flags.mixed_language_enabled and _is_mixed_query(
+                normalized_query
+            )
 
             if mixed_language:
                 # Build mixed tsquery with transliteration
@@ -126,13 +128,17 @@ async def lexical_search(
 
                 # Log mixed query detection and transliteration usage
                 from app.observability import metrics
+
                 metrics.mixed_queries_detected_total.inc()
 
                 # Check if transliteration was actually used
-                if any([
-                    translit_variants(" ".join(tokens["latin"])) != [" ".join(tokens["latin"])],
-                    translit_variants(" ".join(tokens["cyrillic"])) != [" ".join(tokens["cyrillic"])],
-                ]):
+                if any(
+                    [
+                        translit_variants(" ".join(tokens["latin"])) != [" ".join(tokens["latin"])],
+                        translit_variants(" ".join(tokens["cyrillic"]))
+                        != [" ".join(tokens["cyrillic"])],
+                    ]
+                ):
                     metrics.transliteration_used_total.inc()
             else:
                 # Use standard tsquery

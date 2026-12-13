@@ -136,7 +136,7 @@ async def list_active_experiments(
             "variants": list(exp.variants.keys()),
         }
         for exp in experiments
-]
+    ]
 
 
 @router.post("/shadow", status_code=status.HTTP_201_CREATED)
@@ -146,10 +146,10 @@ async def create_shadow_experiment(
     ab_service: ABDep,
 ) -> dict[str, str]:
     """Create a shadow traffic experiment for parallel strategy evaluation (PR-08).
-    
+
     Creates an A/B experiment with variants 'control' and treatment strategies.
     Gated by both ab_testing_enabled and shadow_traffic_enabled feature flags.
-    
+
     Raises:
         HTTP 409: duplicate experiment_id
         HTTP 422: invalid strategy tokens
@@ -190,19 +190,21 @@ async def create_shadow_experiment(
                 elif token.startswith("alpha:"):
                     try:
                         params["alpha"] = float(token.split(":")[1])
-                    except (ValueError, IndexError):
-                        raise ValueError(f"Invalid alpha value in strategy: {token}")
+                    except (ValueError, IndexError) as exc:
+                        raise ValueError(f"Invalid alpha value in strategy: {token}") from exc
                 else:
                     raise ValueError(f"Unknown strategy token: {token}")
 
-            variant_name = "treatment" if len(body.treatment_strategies) == 1 else f"treatment_{i+1}"
+            variant_name = (
+                "treatment" if len(body.treatment_strategies) == 1 else f"treatment_{i + 1}"
+            )
             variants[variant_name] = params
 
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Invalid strategy '{strategy_str}': {str(exc)}"
-            )
+                detail=f"Invalid strategy '{strategy_str}': {str(exc)}",
+            ) from exc
 
     # Create experiment via ABTestingService
     try:
@@ -212,7 +214,7 @@ async def create_shadow_experiment(
             variants=variants,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return {"experiment_id": body.experiment_id}
 
@@ -226,10 +228,10 @@ async def get_shadow_comparison(
     date_to: date = Query(..., description="End date for comparison"),
 ) -> ShadowComparisonResponse:
     """Get shadow traffic comparison metrics between control and treatment (PR-08).
-    
+
     Returns aggregated metrics for control vs treatment variants over the date range.
     Gated by ab_testing_enabled feature flag.
-    
+
     Raises:
         HTTP 404: unknown experiment or no data for date range
     """
@@ -241,7 +243,7 @@ async def get_shadow_comparison(
         if experiment is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Experiment '{experiment_id}' not found"
+                detail=f"Experiment '{experiment_id}' not found",
             )
 
         # Get variant names (control + treatments)
@@ -249,7 +251,7 @@ async def get_shadow_comparison(
         if len(variant_names) < 2 or "control" not in variant_names:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Shadow experiment must have 'control' and at least one treatment variant"
+                detail="Shadow experiment must have 'control' and at least one treatment variant",
             )
 
         # Compute metrics for each variant (aggregate over date range)
@@ -324,16 +326,16 @@ async def get_shadow_comparison(
                 ctr=control_metrics["ctr"],
                 mrr=control_metrics["mrr"],
                 no_click_rate=control_metrics["no_click_rate"],
-                latency_p95=control_metrics["latency_p95"]
+                latency_p95=control_metrics["latency_p95"],
             ),
             treatment=VariantMetrics(
                 count=int(treatment_metrics["count"]),
                 ctr=treatment_metrics["ctr"],
                 mrr=treatment_metrics["mrr"],
                 no_click_rate=treatment_metrics["no_click_rate"],
-                latency_p95=treatment_metrics["latency_p95"]
+                latency_p95=treatment_metrics["latency_p95"],
             ),
         )
 
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
