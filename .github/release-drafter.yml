@@ -1,0 +1,44 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+version-resolver:
+  major:
+    labels:
+      - breaking
+  minor:
+    labels:
+      - enhancement
+  patch:
+    labels:
+      - bug
+  default: patch
+categories:
+  - title: "Breaking"
+    labels:
+      - breaking
+  - title: "New features"
+    labels:
+      - enhancement
+  - title: "Bug fixes"
+    labels:
+      - bug
+  - title: "Documentation"
+    labels:
+      - documentation
+  - title: "Internal"
+    labels:
+      - internal
+change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
+change-title-escapes: '\<*_&'
+no-changes-template: "Изменений с прошлого релиза нет."
+include-labels:
+  - breaking
+  - enhancement
+  - bug
+  - documentation
+  - internal
+template: |
+  ## Что нового
+
+  $CHANGES
+
+  **Полный diff**: https://github.com/Reider85/OriaHS/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
