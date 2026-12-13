@@ -44,9 +44,9 @@ class HuggingFaceTokenizer:
 
     def __init__(self, model_name: str = "BAAI/bge-m3"):
         self.model_name = model_name
-        self._tokenizer = None
+        self._tokenizer: Any = None
 
-    def _load(self):
+    def _load(self) -> None:
         """Load tokenizer on first use."""
         if self._tokenizer is None:
             try:
@@ -66,12 +66,12 @@ class HuggingFaceTokenizer:
     def encode(self, text: str) -> list[int]:
         """Encode text to token IDs."""
         self._load()
-        return self._tokenizer.encode(text, add_special_tokens=False)
+        return list(self._tokenizer.encode(text, add_special_tokens=False))
 
     def decode(self, ids: list[int]) -> str:
         """Decode token IDs back to text."""
         self._load()
-        return self._tokenizer.decode(ids, skip_special_tokens=True)
+        return str(self._tokenizer.decode(ids, skip_special_tokens=True))
 
 
 class WhitespaceTokenizer:
@@ -120,7 +120,7 @@ class ChunkingService:
         self.short_threshold = short_threshold
         self.abstract_key = abstract_key
         self._tokenizer = tokenizer
-        self._default_tokenizer = None
+        self._default_tokenizer: Tokenizer | None = None
 
     def _get_tokenizer(self) -> Tokenizer:
         """Get or create default tokenizer."""
@@ -134,6 +134,7 @@ class ChunkingService:
                 logger.warning("Using whitespace tokenizer for chunking (fallback)")
                 self._default_tokenizer = WhitespaceTokenizer()
 
+        assert self._default_tokenizer is not None
         return self._default_tokenizer
 
     def _count_tokens(self, text: str) -> int:

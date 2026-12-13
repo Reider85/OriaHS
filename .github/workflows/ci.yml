@@ -15,12 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Advisory until the pre-existing lint/format debt is cleared (see PR follow-up).
   lint:
-    name: Lint & Format (advisory)
+    name: Lint & Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -34,12 +32,10 @@ jobs:
       - run: uv run ruff check app/ tests/ scripts/
       - run: uv run ruff format --check app/ tests/ scripts/
 
-  # Advisory until the pre-existing strict-mypy debt is cleared (see PR follow-up).
   typecheck:
-    name: Mypy (advisory)
+    name: Mypy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -52,12 +48,10 @@ jobs:
       - run: uv sync --frozen
       - run: uv run mypy app/
 
-  # Advisory until the known failing unit modules (tracing/shadow) are fixed.
   unit:
-    name: Unit tests (advisory)
+    name: Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

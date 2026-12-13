@@ -5,20 +5,20 @@ Processes documents in batches with progress tracking and rate limiting.
 
 import asyncio
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import structlog
 from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import EmbeddingConfig
 from app.db.models.document import Document
 from app.db.queries.model_migrations import update_backfill_progress
-from app.db.session import AsyncSession
-from app.embedding.service import EmbeddingConfig, EmbeddingService
+from app.db.redis_client import get_redis_client
+from app.embedding.cache import EmbeddingCache
+from app.embedding.service import EmbeddingService
 from app.observability.metrics import migration_backfill_progress
-
-if TYPE_CHECKING:
-    from app.embedding.cache import EmbeddingCache
 
 logger = structlog.get_logger("backfill_worker")
 
@@ -76,7 +76,7 @@ class BackfillWorker:
             # Process batch with semaphore for concurrency control
             await self.semaphore.acquire()
             try:
-                await self._process_batch(batch_docs, processed)
+                await self._process_batch(list(batch_docs), processed)
                 processed += len(batch_docs)
                 batch_count += 1
 
@@ -207,7 +207,7 @@ async def create_backfill_worker(
     # Create embedding service
     embedding_service = EmbeddingService(
         config=embedding_config,
-        cache=EmbeddingCache(),
+        cache=EmbeddingCache(get_redis_client()),
     )
 
     # Load model asynchronously

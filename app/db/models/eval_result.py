@@ -1,10 +1,11 @@
 """Evaluation result model (C-07)."""
 
+import uuid
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import DateTime, Float, ForeignKey, Text, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models.base import Base
@@ -16,7 +17,7 @@ class EvalResult(Base):
     __tablename__ = "eval_results"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    dataset_id: Mapped[UUID] = mapped_column(
+    dataset_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("eval_datasets.id", ondelete="CASCADE"), nullable=False
     )
     strategy: Mapped[str] = mapped_column(

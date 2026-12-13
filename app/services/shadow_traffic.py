@@ -50,6 +50,7 @@ class ShadowTrafficService:
     ):
         self.config = config
         self.feature_flags = feature_flags
+        self.orchestrator: Any = None
 
     def should_sample(self) -> str | None:
         """Determine if shadow traffic should run for this request.

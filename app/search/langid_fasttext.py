@@ -181,7 +181,9 @@ class FastTextLangId:
 
             try:
                 # Load model in thread to avoid blocking event loop
-                self._model = await asyncio.to_thread(fasttext.load_model, str(model_path))
+                self._model = await asyncio.to_thread(  # type: ignore[func-returns-value]
+                    fasttext.load_model, str(model_path)
+                )
                 logger.info("FastText language model loaded", extra={"model_path": str(model_path)})
             except Exception as e:
                 logger.error("Failed to load FastText model", extra={"error": str(e)})

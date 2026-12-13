@@ -16,6 +16,7 @@ import signal
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 import numpy as np
 from qdrant_client.http import models as qmodels
@@ -283,7 +284,11 @@ class ReconcilerWorker:
 
             # Single-chunk documents keep the legacy point-id/upsert path.
             if len(points) == 1:
-                await self._qdrant.upsert_point(document.id, points[0].vector, points[0].payload)
+                await self._qdrant.upsert_point(
+                    document.id,
+                    cast(list[float], points[0].vector),
+                    points[0].payload or {},
+                )
             else:
                 await self._qdrant.upsert_points(points)
             await self._qdrant.prune_chunks(document.id, keep=len(points))
@@ -378,7 +383,7 @@ class ReconcilerWorker:
         """Get or create embedding service for a specific model."""
         # Check if we already have a service for this model
         if not hasattr(self, "_embedding_services"):
-            self._embedding_services = {}
+            self._embedding_services: dict[str, EmbeddingService] = {}
 
         if model_name not in self._embedding_services:
             # Create new service for this model
@@ -397,7 +402,7 @@ class ReconcilerWorker:
         """Get or create cache for a specific model."""
         # Check if we already have a cache for this model
         if not hasattr(self, "_caches"):
-            self._caches = {}
+            self._caches: dict[str, EmbeddingCache] = {}
 
         if model_name not in self._caches:
             self._caches[model_name] = EmbeddingCache(get_redis_client())

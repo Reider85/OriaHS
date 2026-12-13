@@ -14,12 +14,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Advisory until the known failing unit modules (tracing/shadow) are fixed.
   unit:
-    name: Unit tests (advisory)
+    name: Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -38,12 +36,10 @@ jobs:
           path: reports/
           retention-days: 30
 
-  # Advisory until the pre-existing integration failures are cleared.
   integration:
-    name: Integration tests (advisory)
+    name: Integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    continue-on-error: true
     env:
       RERANKER_MOCK_MODE: "true"
     steps:

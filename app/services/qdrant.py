@@ -10,7 +10,7 @@ Extended for PR-07 to support multi-collection operations and dual-write.
 
 import asyncio
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from qdrant_client import AsyncQdrantClient
@@ -194,15 +194,16 @@ class QdrantService:
             Dictionary with collection information
         """
         collection_info = await self._client.get_collection(collection_name)
+        vectors = cast(qmodels.VectorParams, collection_info.config.params.vectors)
         return {
             "name": collection_name,
             "status": collection_info.status,
             "vectors_count": collection_info.vectors_count,
             "indexed_vectors_count": collection_info.indexed_vectors_count,
             "config": {
-                "vector_size": collection_info.config.params.vectors.size,
-                "distance": collection_info.config.params.vectors.distance,
-                "replication_factor": collection_info.config.replication_factor,
+                "vector_size": vectors.size,
+                "distance": vectors.distance,
+                "replication_factor": getattr(collection_info.config, "replication_factor", None),
             },
         }
 
@@ -212,7 +213,7 @@ class QdrantService:
         collection_name: str | None = None,
         with_vector: bool = False,
         with_payload: bool = True,
-    ) -> list[qmodels.PointStruct]:
+    ) -> list[qmodels.Record]:
         """Retrieve points by document IDs.
 
         Args:
@@ -256,7 +257,9 @@ class QdrantService:
         Returns:
             Snapshot description
         """
-        return await self._client.create_snapshot(collection_name, name=name)
+        snapshot = await self._client.create_snapshot(collection_name, name=name)
+        assert snapshot is not None
+        return snapshot
 
     async def download_snapshot(
         self, snapshot_name: str, collection_name: str, location: str | None = None
@@ -276,7 +279,7 @@ class QdrantService:
         with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
             tmp_path = tmp_file.name
 
-        await self._client.download_snapshot(
+        await self._client.download_snapshot(  # type: ignore[attr-defined]
             snapshot_name=snapshot_name,
             collection_name=collection_name,
             location=tmp_path,
@@ -297,7 +300,7 @@ class QdrantService:
             snapshot_path: Path to the snapshot file
             timeout: Timeout for restore operation in seconds
         """
-        await self._client.restore_snapshot(
+        await self._client.restore_snapshot(  # type: ignore[attr-defined]
             collection_name=collection_name,
             snapshot_path=snapshot_path,
             timeout=timeout,

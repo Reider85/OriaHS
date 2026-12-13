@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.models.model_migration import MigrationStatus, ModelMigration
-from app.db.session import AsyncSession
 from app.observability.metrics import migration_backfill_progress, migration_backfill_speed
 
 if TYPE_CHECKING:
@@ -42,7 +42,9 @@ async def create_migration(
     return migration
 
 
-async def get_migration(session: AsyncSession, migration_id: uuid.UUID) -> ModelMigration | None:
+async def get_migration(
+    session: AsyncSession, migration_id: uuid.UUID | str
+) -> ModelMigration | None:
     """Get a migration by ID."""
     return await session.get(ModelMigration, migration_id)
 
@@ -130,7 +132,7 @@ async def set_status(
     session: AsyncSession,
     migration_id: uuid.UUID,
     status: MigrationStatus,
-    **kwargs,
+    **kwargs: object,
 ) -> None:
     """Set migration status and optional additional fields."""
     update_stmt = (
@@ -168,7 +170,7 @@ async def update_canary_results(
 
 async def update_backfill_progress(
     session: AsyncSession,
-    migration_id: uuid.UUID,
+    migration_id: uuid.UUID | str,
     processed: int,
     total: int,
 ) -> None:
@@ -241,7 +243,7 @@ async def list_migrations(
     if status:
         query = query.where(ModelMigration.status == status)
 
-    return (await session.scalars(query.limit(limit))).all()
+    return list((await session.scalars(query.limit(limit))).all())
 
 
 async def is_cleanup_allowed(

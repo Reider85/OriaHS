@@ -355,6 +355,14 @@ class SearchOrchestrator:
             and self._flags.personalization_enabled
             and self._personalization is not None
         ):
+            # Determine context (None if context personalization disabled)
+            context = req.context if self._flags.context_personalization_enabled else None
+
+            # Get profile info (contextual with fallback to default)
+            profile_info = await self._personalization.get_profile_info(
+                req.user_id, req.tenant_id, context
+            )
+
             with span(
                 tracer,
                 "personalize",
@@ -364,14 +372,6 @@ class SearchOrchestrator:
                     "context_profile_key": lambda: profile_info.context_key,
                 },
             ):
-                # Determine context (None if context personalization disabled)
-                context = req.context if self._flags.context_personalization_enabled else None
-
-                # Get profile info (contextual with fallback to default)
-                profile_info = await self._personalization.get_profile_info(
-                    req.user_id, req.tenant_id, context
-                )
-
                 # Build metadata for personalization
                 meta = self._build_meta(lex_hits, vec_hits)
                 # Re-embed top documents for personalization (title + snippet)
@@ -821,7 +821,7 @@ class SearchOrchestrator:
         lex_task: asyncio.Task[list[LexicalHit]],
         vec_task: asyncio.Task[list[VectorHit]] | None,
         deadline: float,
-        tenant_id: UUID,  # type: ignore
+        tenant_id: UUID,
     ) -> _ChannelOutcome:
         """Await both channels under the overall deadline, cancelling stragglers.
 
@@ -1251,7 +1251,7 @@ class SearchOrchestrator:
         """
         from app.config import get_settings
 
-        get_settings()  # type: ignore
+        get_settings()
         return SearchOrchestrator(
             session=session,
             qdrant_client=self._qdrant,
@@ -1306,11 +1306,12 @@ class SearchOrchestrator:
                 try:
                     from app.config import get_settings
                     from app.db.queries.search_events import SearchEventQueries
+                    from app.db.session import async_session_factory
 
                     settings = get_settings()
                     queries = SearchEventQueries(settings.search_events)
 
-                    async with queries.get_session() as session:
+                    async with async_session_factory() as session:
                         # Detect query language
                         query_lang = None
                         try:
@@ -1326,7 +1327,7 @@ class SearchOrchestrator:
                             tenant_id=str(req.tenant_id),
                             query_text=req.query,
                             query_lang=query_lang,
-                            top_doc_ids=response.hits,
+                            top_doc_ids=[str(hit.doc_id) for hit in response.hits],
                             fusion_strategy=response.fusion_strategy,
                             experiment_id=experiment_id,
                             variant="control",

@@ -4,21 +4,18 @@ Provides canary similarity computation and validation logic.
 """
 
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import Any, cast
 
 import structlog
 from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.models.document import Document
 from app.db.queries.model_migrations import update_canary_results
-from app.db.session import AsyncSession
 from app.embedding.service import EmbeddingService
 from app.observability.metrics import migration_canary_similarity
-
-if TYPE_CHECKING:
-    pass
 
 logger = structlog.get_logger("canary_check")
 
@@ -102,7 +99,7 @@ def compute_canary_report(
         new_vector = new_embeddings[i]
 
         # Compute cosine similarity
-        sim = _cosine_similarity(old_vector, new_vector)
+        sim = _cosine_similarity(cast(list[float], old_vector), new_vector)
         similarities.append(sim)
 
     if not similarities:
@@ -191,9 +188,10 @@ async def run_canary_check(
             error="No documents found for canary sample",
         )
 
-    # Retrieve old vectors from Qdrant
-    old_vectors = await old_embedding_service.qdrant_client.retrieve(
-        old_embedding_service.config.collection_name,
+    # Retrieve old vectors from Qdrant (legacy path; service carries no client in tests)
+    old_service = cast(Any, old_embedding_service)
+    old_vectors = await old_service.qdrant_client.retrieve(
+        old_service.config.collection_name,
         list(doc_ids),
         with_vector=True,
     )
@@ -225,7 +223,7 @@ async def run_canary_check(
             continue
 
         # Compute cosine similarity
-        sim = _cosine_similarity(old_vector, new_vector)
+        sim = _cosine_similarity(cast(list[float], old_vector), cast(list[float], new_vector))
         similarities.append(sim)
 
     if not similarities:
@@ -292,7 +290,7 @@ def _cosine_similarity(vec1: list[float], vec2: list[float]) -> float:
     if norm1 == 0 or norm2 == 0:
         return 0.0
 
-    return dot_product / (norm1 * norm2)
+    return float(dot_product / (norm1 * norm2))
 
 
 async def sample_document_ids(

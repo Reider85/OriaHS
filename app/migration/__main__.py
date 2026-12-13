@@ -16,10 +16,10 @@ import argparse
 import asyncio
 import json
 import sys
+from typing import Any
 
 import structlog
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import settings
 from app.migration import MigrationService
@@ -112,21 +112,20 @@ async def main() -> int:
     setup_logging()
 
     # Create database session
-    engine = create_engine(str(settings.database_url))
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    session = SessionLocal()
+    engine = create_async_engine(settings.postgres.dsn)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session = session_factory()
 
     try:
         # Create migration service
-        qdrant_client = QdrantService(
-            config=settings.qdrant,
-            client=None,  # Will be created by MigrationService
-        )
+        qdrant_client = QdrantService()
 
         migration_service = MigrationService(
             session=session,
             qdrant_client=qdrant_client,
         )
+
+        result: Any
 
         # Execute command
         if args.command == "init":
@@ -205,7 +204,7 @@ async def main() -> int:
         return 1
 
     finally:
-        session.close()
+        await session.close()
 
 
 if __name__ == "__main__":

@@ -6,16 +6,12 @@ Handles snapshot creation, S3 upload, and restoration.
 import asyncio
 import os
 import tempfile
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import structlog
-from qdrant_client import QdrantClient
 
 from app.config import settings
 from app.observability.metrics import migration_snapshots_created_total
-
-if TYPE_CHECKING:
-    from botocore.client import BaseClient
 
 logger = structlog.get_logger("snapshot")
 
@@ -23,7 +19,7 @@ logger = structlog.get_logger("snapshot")
 class SnapshotManager:
     """Manager for Qdrant snapshot operations."""
 
-    def __init__(self, qdrant_client: QdrantClient, s3_client: "BaseClient | None" = None):
+    def __init__(self, qdrant_client: Any, s3_client: Any = None):
         self.qdrant_client = qdrant_client
         self.s3_client = s3_client
 
@@ -190,8 +186,8 @@ class SnapshotManager:
 
 
 async def create_snapshot_manager(
-    qdrant_client: QdrantClient,
-    s3_client: "BaseClient | None" = None,
+    qdrant_client: Any,
+    s3_client: Any = None,
 ) -> SnapshotManager:
     """Create a snapshot manager with the given clients."""
     return SnapshotManager(qdrant_client, s3_client)

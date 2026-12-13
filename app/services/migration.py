@@ -9,14 +9,14 @@ capabilities. Implements dual-write pattern for safe transitions.
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any, cast
 
 import structlog
-from qdrant_client import QdrantClient
 from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
+from app.config import EmbeddingConfig, settings
 from app.db.models.document import Document
 from app.db.models.embedding_model import EmbeddingModel
 from app.db.models.model_migration import MigrationStatus, ModelMigration
@@ -31,17 +31,15 @@ from app.db.queries.model_migrations import (
     update_backfill_progress,
     update_canary_results,
 )
-from app.db.session import AsyncSession
-from app.embedding.service import EmbeddingConfig, EmbeddingService
+from app.db.redis_client import get_redis_client
+from app.embedding.cache import EmbeddingCache
+from app.embedding.service import EmbeddingService
 from app.observability.metrics import (
     migration_canary_similarity,
     migration_rollbacks_total,
     migration_snapshots_created_total,
 )
 from app.services.qdrant import QdrantService
-
-if TYPE_CHECKING:
-    from app.embedding.cache import EmbeddingCache
 
 logger = structlog.get_logger("migration")
 
@@ -52,22 +50,20 @@ class MigrationService:
     def __init__(
         self,
         session: AsyncSession,
-        qdrant_client: QdrantClient | None = None,
+        qdrant_client: QdrantService | None = None,
         embedding_old: EmbeddingService | None = None,
         embedding_new: EmbeddingService | None = None,
         s3_client: Any | None = None,  # boto3 client
     ):
         self.session = session
-        self.qdrant_client = qdrant_client or QdrantService(
-            config=settings.qdrant, client=QdrantClient(url=settings.qdrant.url)
-        )
+        self.qdrant_client = qdrant_client or QdrantService()
         self.embedding_old = embedding_old or EmbeddingService(
             config=EmbeddingConfig(
                 model_name=settings.embedding.model_name,
                 hf_model=settings.embedding.hf_model,
                 expected_dimension=settings.embedding.expected_dimension,
                 device=settings.embedding.device,
-                cache=EmbeddingCache(),
+                cache=EmbeddingCache(get_redis_client()),
             )
         )
         self.embedding_new = embedding_new
@@ -201,7 +197,7 @@ class MigrationService:
                     hf_model=migration.new_hf_model,
                     expected_dimension=settings.embedding.expected_dimension,
                     device=settings.embedding.device,
-                    cache=EmbeddingCache(),
+                    cache=EmbeddingCache(get_redis_client()),
                 )
             )
             await self.embedding_new._load_model()
@@ -280,7 +276,9 @@ class MigrationService:
                 continue
 
             # Compute cosine similarity
-            sim = self._cosine_similarity(old_vector, new_vector)
+            sim = self._cosine_similarity(
+                cast(list[float], old_vector), cast(list[float], new_vector)
+            )
             similarities.append(sim)
 
         if not similarities:
@@ -347,7 +345,7 @@ class MigrationService:
         if norm1 == 0 or norm2 == 0:
             return 0.0
 
-        return dot_product / (norm1 * norm2)
+        return float(dot_product / (norm1 * norm2))
 
     async def snapshot_qdrant(
         self,
@@ -440,7 +438,7 @@ class MigrationService:
                     hf_model=migration.new_hf_model,
                     expected_dimension=settings.embedding.expected_dimension,
                     device=settings.embedding.device,
-                    cache=EmbeddingCache(),
+                    cache=EmbeddingCache(get_redis_client()),
                 )
             )
             await self.embedding_new._load_model()

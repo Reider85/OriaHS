@@ -6,6 +6,7 @@ signaling delay to clients. At 100k triggers full reindex stub.
 """
 
 import asyncio
+from typing import Any
 
 import redis.asyncio as aioredis
 
@@ -22,7 +23,7 @@ class OutboxThrottle:
 
     def __init__(
         self,
-        session_factory,
+        session_factory: Any,
         redis_client: aioredis.Redis,
         config: ThrottleConfig,
     ) -> None:

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.schemas import SearchRequest
 from app.config import AppConfig, EvalConfig, SearchConfig
@@ -52,7 +52,7 @@ class NightlyEvalJob:
 
     def __init__(
         self,
-        session_factory: AsyncSession | None = None,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
         search_config: SearchConfig | None = None,
         eval_config: EvalConfig | None = None,
         app_config: AppConfig | None = None,
@@ -64,7 +64,7 @@ class NightlyEvalJob:
 
         # Initialize dependencies
         self._qdrant_service = QdrantService()
-        self._orchestrator = None  # Lazy init when needed
+        self._orchestrator: SearchOrchestrator | None = None  # Lazy init when needed
 
     def _get_orchestrator(self) -> SearchOrchestrator:
         """Get or create SearchOrchestrator with required dependencies."""
@@ -72,10 +72,10 @@ class NightlyEvalJob:
             # Create minimal orchestrator for eval (no reranker needed for RRF/weighted)
             # Note: session will be overridden per-query
             self._orchestrator = SearchOrchestrator(
-                session=None,  # Will be overridden per-query
+                session=None,  # type: ignore[arg-type]  # overridden per-query
                 qdrant_client=self._qdrant_service.get_async_client(),
-                embedding_service=None,  # Not needed for eval queries
-                embedding_cache=None,  # Not needed for eval queries
+                embedding_service=None,  # type: ignore[arg-type]  # not used by eval
+                embedding_cache=None,  # type: ignore[arg-type]  # not used by eval
                 config=self._search_config,
                 reranker=None,  # Eval runs RRF/weighted only
                 circuit_breaker=None,  # Not needed for eval

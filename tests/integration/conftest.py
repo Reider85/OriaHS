@@ -6,6 +6,7 @@ embedding model ``bge-m3-v1`` is seeded so ``POST /index`` can resolve the
 active default (ARCHITECT §5.4).
 """
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -16,6 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
 from sqlalchemy import insert, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -88,6 +90,28 @@ async def _seed_embedding_model(engine: AsyncEngine) -> None:
     clear_default_model_cache()
 
 
+async def _schema_op(engine: AsyncEngine, *, create: bool) -> None:
+    """Run DDL with a bounded retry on transient Postgres deadlocks.
+
+    FastAPI background tasks (search-event logging, shadow traffic) may still
+    hold row locks when a test finishes, so ``DROP TABLE`` can race with an
+    ``INSERT`` and be chosen as the deadlock victim. Retrying after the loser
+    transaction is rolled back makes teardown deterministic.
+    """
+    for attempt in range(4):
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("SELECT 1"))
+                await conn.run_sync(Base.metadata.drop_all)
+                if create:
+                    await conn.run_sync(Base.metadata.create_all)
+            return
+        except DBAPIError as exc:
+            if attempt == 3 or "deadlock" not in str(exc).lower():
+                raise
+            await asyncio.sleep(0.25)
+
+
 @pytest.fixture
 async def engine(pg_dsn: str) -> AsyncIterator[AsyncEngine]:
     """Function-scoped async engine with a fresh schema per test."""
@@ -95,13 +119,11 @@ async def engine(pg_dsn: str) -> AsyncIterator[AsyncEngine]:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        # Start from a clean schema even if a previous test was interrupted.
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    # Start from a clean schema even if a previous test was interrupted.
+    await _schema_op(engine, create=True)
     await _seed_embedding_model(engine)
     yield engine
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    await _schema_op(engine, create=False)
     clear_default_model_cache()
     await engine.dispose()
 

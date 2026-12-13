@@ -55,7 +55,9 @@ async def get_or_create(session: AsyncSession, user_id: UUID, tenant_id: UUID) -
     )
 
     # Return the created user
-    return await get_by_id(session, user_id)
+    created = await get_by_id(session, user_id)
+    assert created is not None
+    return created
 
 
 async def update_profile_vector(

@@ -11,7 +11,7 @@ Postgres so a soft-deleted document can never surface through this channel.
 
 import asyncio
 import time
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -157,7 +157,10 @@ async def vector_search(
     qfilter = build_qdrant_filter(tenant_id, filters, model_name)
 
     if pushdown_ids:
-        must_conditions = qfilter.must or []
+        existing_must = qfilter.must or []
+        if not isinstance(existing_must, list):
+            existing_must = [existing_must]
+        must_conditions: list[Any] = list(existing_must)
         must_conditions.append(
             qmodels.FieldCondition(
                 key="doc_id",
