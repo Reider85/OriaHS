@@ -1,0 +1,51 @@
+name: Release on push
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-on-push
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute tag
+        id: meta
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          echo "tag=v0.1.${{ github.run_number }}+sha.${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Pre-release ${{ steps.meta.outputs.tag }}"
+          body: |
+            ## Automated pre-release
+
+            Built from commit `${{ steps.meta.outputs.short_sha }}`.
+
+            ${{ github.event.head_commit.message }}
+
+            ---
+
+            _Этот релиз создан автоматически при пуше в `main`. Стабильные релизы публикуются вручную из draft-релиза "Next"._
+          prerelease: true
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
