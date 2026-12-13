@@ -5,11 +5,10 @@ Provides collection creation, configuration loading, and validation helpers.
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import structlog
 import yaml
-from qdrant_client import QdrantClient
 from qdrant_client.http import models as qdrant_models
 
 logger = structlog.get_logger("collection")
@@ -29,7 +28,8 @@ def load_collection_spec() -> dict[str, Any]:
     with open(spec_path) as f:
         spec = yaml.safe_load(f)
 
-    return spec
+    assert isinstance(spec, dict)
+    return cast(dict[str, Any], spec)
 
 
 def get_collection_config(collection_name: str) -> dict[str, Any]:
@@ -46,11 +46,11 @@ def get_collection_config(collection_name: str) -> dict[str, Any]:
     if collection_name not in spec.get("collections", {}):
         raise ValueError(f"Collection {collection_name} not found in spec")
 
-    return spec["collections"][collection_name]
+    return cast(dict[str, Any], spec["collections"][collection_name])
 
 
 async def ensure_collection_exists(
-    client: QdrantClient,
+    client: Any,
     collection_name: str,
     vector_size: int,
     replication_factor: int = 1,
@@ -85,7 +85,7 @@ async def ensure_collection_exists(
         base_config = {}
 
     # Merge with overrides
-    config = {
+    config: dict[str, Any] = {
         "vectors": {
             "size": vector_size,
             "distance": "Cosine",
@@ -105,13 +105,11 @@ async def ensure_collection_exists(
     # Create collection
     await client.create_collection(
         collection_name=collection_name,
-        config=qdrant_models.CreateCollectionConfig(
-            vectors=qdrant_models.VectorParams(
-                size=vector_size,
-                distance=qdrant_models.Distance.COSINE,
-            ),
-            replication_factor=replication_factor,
+        vectors_config=qdrant_models.VectorParams(
+            size=vector_size,
+            distance=qdrant_models.Distance.COSINE,
         ),
+        replication_factor=replication_factor,
     )
 
     logger.info(
@@ -123,7 +121,7 @@ async def ensure_collection_exists(
 
 
 async def _validate_collection_config(
-    client: QdrantClient,
+    client: Any,
     collection_name: str,
     expected_vector_size: int,
     expected_replication_factor: int,
@@ -175,7 +173,7 @@ async def _validate_collection_config(
     )
 
 
-async def delete_collection(client: QdrantClient, collection_name: str) -> None:
+async def delete_collection(client: Any, collection_name: str) -> None:
     """Delete a Qdrant collection.
 
     Args:
@@ -194,7 +192,7 @@ async def delete_collection(client: QdrantClient, collection_name: str) -> None:
         raise
 
 
-async def list_collections(client: QdrantClient) -> list[str]:
+async def list_collections(client: Any) -> list[str]:
     """List all collections.
 
     Args:
@@ -207,7 +205,7 @@ async def list_collections(client: QdrantClient) -> list[str]:
     return [collection.name for collection in collections.collections]
 
 
-async def get_collection_info(client: QdrantClient, collection_name: str) -> dict[str, Any]:
+async def get_collection_info(client: Any, collection_name: str) -> dict[str, Any]:
     """Get collection information.
 
     Args:
@@ -233,7 +231,7 @@ async def get_collection_info(client: QdrantClient, collection_name: str) -> dic
 # Re-export functions from scripts/init_qdrant for backward compatibility
 # This allows existing tests to continue working without changes
 def _diff_collection(
-    client: QdrantClient,
+    client: Any,
     collection_name: str,
     config: dict[str, Any],
 ) -> bool:
@@ -274,7 +272,7 @@ def _diff_collection(
 
 
 def init_collection(
-    client: QdrantClient,
+    client: Any,
     collection_name: str,
     config: dict[str, Any],
 ) -> None:

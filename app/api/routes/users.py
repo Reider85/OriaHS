@@ -4,7 +4,7 @@ GDPR compliance: user profile export and deletion endpoints.
 """
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
@@ -50,7 +50,7 @@ async def get_user_profile(
     user_id: UUID,
     session: SessionDep,
     personalization_service: PersonalizationDep,
-) -> dict:
+) -> dict[str, Any]:
     """Export user profile for GDPR right to access (PR-01).
 
     Returns user profile information including click history and profile vector.

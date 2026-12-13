@@ -93,7 +93,7 @@ async def get_results_by_dataset(
         .limit(limit)
     )
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 async def get_latest_run_timestamp(session: AsyncSession) -> datetime | None:

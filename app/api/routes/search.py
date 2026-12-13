@@ -155,12 +155,15 @@ async def log_click(
             # Run personalization update in background to not block response
             import asyncio
 
-            async def update_profile():
+            user_id = req.user_id
+            assert user_id is not None
+
+            async def update_profile() -> None:
                 try:
                     # Default profile update
                     embedding_service = _get_embedding_service()
                     await personalization_service.update_on_click(
-                        user_id=req.user_id,
+                        user_id=user_id,
                         tenant_id=req.tenant_id,
                         clicked_doc_id=req.clicked_doc_id,
                         embedding_service=embedding_service,
@@ -172,7 +175,7 @@ async def log_click(
                         and settings.feature_flags.context_personalization_enabled
                     ):
                         await personalization_service.update_on_click_contextual(
-                            user_id=req.user_id,
+                            user_id=user_id,
                             tenant_id=req.tenant_id,
                             clicked_doc_id=req.clicked_doc_id,
                             embedding_service=embedding_service,

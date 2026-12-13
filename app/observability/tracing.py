@@ -12,7 +12,7 @@ This module provides tracing setup and utilities:
 import hashlib
 import logging
 import logging as stdlib_logging
-from collections.abc import Iterator
+from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -158,12 +158,7 @@ def hash_user_id(user_id: Any) -> str:
 
 def _setup_logging_handler() -> None:
     """Bridge structlog to OTel logs for trace correlation."""
-    try:
-        from opentelemetry.sdk._logs import LoggingHandler
-    except ImportError:  # older SDK layouts
-        from opentelemetry.sdk.logging import (
-            LoggingHandler,  # type: ignore[import-not-found, no-redef]
-        )
+    from opentelemetry.sdk._logs import LoggingHandler
 
     # Create OTel logger
     otel_logger = stdlib_logging.getLogger("oriahs.structlog")
@@ -179,8 +174,8 @@ def _setup_logging_handler() -> None:
     def otel_log_processor(
         logger: Any,
         method_name: str,
-        event_dict: dict[str, Any],
-    ) -> dict[str, Any]:
+        event_dict: MutableMapping[str, Any],
+    ) -> MutableMapping[str, Any]:
         """Emit structlog events as OTel logs."""
         # Skip if already handled by OTel handler (avoid duplicates)
         if not event_dict.get("_otel_handled", False):

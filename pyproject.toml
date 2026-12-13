@@ -91,11 +91,9 @@ module = [
     "aiofiles.*",
     "cyrtranslit.*",
     "boto3.*",
-    "botocore.*",
     "pyarrow.*",
     "asyncpg.*",
     "yaml.*",
-    "opentelemetry.sdk.logging.*",
 ]
 ignore_missing_imports = true
 

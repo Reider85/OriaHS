@@ -11,7 +11,7 @@ pathological query cannot stall the read path.
 """
 
 import asyncio
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 import asyncpg
@@ -33,7 +33,7 @@ TRIGRAM_WEIGHT = 0.3
 TRIGRAM_MATCH_THRESHOLD = 0.3
 
 
-def _build_mixed_tsquery(latin_tokens: list[str], cyrillic_tokens: list[str]) -> text:
+def _build_mixed_tsquery(latin_tokens: list[str], cyrillic_tokens: list[str]) -> Any:
     """Build tsquery for mixed language search with transliteration.
 
     Args:

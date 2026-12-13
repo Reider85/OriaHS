@@ -393,7 +393,6 @@ class FeatureFlags(BaseSettings):
     tracing_enabled: bool = True
     migration_framework_enabled: bool = True
     shadow_traffic_enabled: bool = False
-    adaptive_k_enabled: bool = True
     incremental_facets_enabled: bool = True
     negative_cache_enabled: bool = True
     asymmetric_indexing_enabled: bool = True

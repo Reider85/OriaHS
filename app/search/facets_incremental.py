@@ -11,6 +11,12 @@ This module provides incremental facet utilities:
 NOT IMPLEMENTED: This is a stub for PR-00. Real implementation in PR-11.
 """
 
-from app.search.facets_incremental import compute_incremental_facets
+from typing import Any
+
+
+def compute_incremental_facets(*args: Any, **kwargs: Any) -> Any:
+    """Placeholder for incremental facet computation (PR-11 not implemented)."""
+    raise NotImplementedError("Incremental facets are not implemented yet")
+
 
 __all__ = ["compute_incremental_facets"]

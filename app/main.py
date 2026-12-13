@@ -9,6 +9,8 @@ for automatic ``request_id`` / ``trace_id`` context propagation.
 """
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -22,7 +24,8 @@ from app.observability.tracing import setup_tracing
 from app.reranker.service import RerankerService
 
 
-async def lifespan(app: FastAPI):
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan events (C-01: optional reranker warmup, PR-06: tracing setup)."""
     # Initialize OpenTelemetry tracing if enabled
     setup_tracing(app, settings.tracing, settings.feature_flags)

@@ -222,7 +222,7 @@ class EmbeddingService:
 
         # Embed all texts (batched, cache-aware)
         try:
-            vectors = await self.embed_texts(plan.embed_texts)
+            vectors: np.ndarray | list[np.ndarray] = await self.embed_texts(plan.embed_texts)
         except EmbeddingSkippedError as exc:
             # Document embedding was skipped due to negative cache or partial results
             raise RuntimeError(
