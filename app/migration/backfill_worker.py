@@ -11,7 +11,7 @@ import structlog
 from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
 
-from app.db.models.embedding_model import EmbeddingModel
+from app.db.models.document import Document
 from app.db.queries.model_migrations import update_backfill_progress
 from app.db.session import AsyncSession
 from app.embedding.service import EmbeddingConfig, EmbeddingService
@@ -47,11 +47,12 @@ class BackfillWorker:
         Returns backfill report with progress and performance metrics.
         """
         # Get total document count
-        total_docs = self.session.scalar(
+        total_docs = await self.session.scalar(
             select(func.count())
-            .select_from(EmbeddingModel.__table__)
-            .where(EmbeddingModel.deleted_at.is_(None))
+            .select_from(Document.__table__)
+            .where(Document.deleted_at.is_(None))
         )
+        total_docs = total_docs or 0
 
         processed = 0
         start_time = datetime.now()
@@ -59,12 +60,14 @@ class BackfillWorker:
 
         while processed < total_docs:
             # Get batch of documents
-            batch_docs = self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.deleted_at.is_(None))
-                .order_by(EmbeddingModel.id)
-                .offset(processed)
-                .limit(self.batch_size)
+            batch_docs = (
+                await self.session.scalars(
+                    select(Document)
+                    .where(Document.deleted_at.is_(None))
+                    .order_by(Document.id)
+                    .offset(processed)
+                    .limit(self.batch_size)
+                )
             ).all()
 
             if not batch_docs:
@@ -78,7 +81,9 @@ class BackfillWorker:
                 batch_count += 1
 
                 # Update progress
-                update_backfill_progress(self.session, self.migration_id, processed, total_docs)
+                await update_backfill_progress(
+                    self.session, self.migration_id, processed, total_docs
+                )
 
                 # Log progress periodically
                 if batch_count % 10 == 0:
@@ -102,10 +107,9 @@ class BackfillWorker:
         estimated_remaining = 0 if processed >= total_docs else (total_docs - processed) / speed * 3600
 
         # Update final progress
-        migration_backfill_progress.set(
-            total_docs,
-            labels={"migration_id": self.migration_id}
-        )
+        migration_backfill_progress.labels(
+            migration_id=self.migration_id
+        ).set(total_docs)
 
         logger.info(
             "Backfill completed",
@@ -128,7 +132,7 @@ class BackfillWorker:
             "estimated_remaining_seconds": estimated_remaining,
         }
 
-    async def _process_batch(self, batch_docs: list[EmbeddingModel], offset: int) -> dict[str, Any]:
+    async def _process_batch(self, batch_docs: list[Document], offset: int) -> dict[str, Any]:
         """Process a single batch of documents.
         
         Extracts contents, generates embeddings, and upserts to Qdrant.
@@ -145,7 +149,7 @@ class BackfillWorker:
         points = []
         for i, doc in enumerate(batch_docs):
             point = qdrant_models.PointStruct(
-                id=doc.id,
+                id=str(doc.id),
                 vector=embeddings[i],
                 payload={
                     "model_name": self.embedding_service.config.model_name,

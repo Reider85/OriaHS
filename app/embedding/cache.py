@@ -151,52 +151,79 @@ class EmbeddingCache:
         
         if missing_idx:
             missing_texts = [texts[i] for i in missing_idx]
-            
-            # Check negative cache for missing items
-            negative_hits = await self._mget_negative_cache(
-                [(text, model_name) for text in missing_texts]
-            )
-            
+            negative_enabled = settings.feature_flags.negative_cache_enabled
+
+            # Check negative cache for missing items (only when enabled)
+            if negative_enabled:
+                negative_hits = await self._mget_negative_cache(
+                    [(text, model_name) for text in missing_texts]
+                )
+            else:
+                negative_hits = [False] * len(missing_texts)
+
             # Separate negative hits from valid computations
             valid_missing_idx = []
             valid_missing_texts = []
             negative_indices = []
-            
+
             for j, idx in enumerate(missing_idx):
                 if negative_hits[j]:
-                    # Negative cache hit - mark as None and set negative cache (if not already set)
+                    # Negative cache hit - mark as None and refresh its TTL
                     results[idx] = None
                     negative_indices.append(idx)
                 else:
                     # No negative cache hit - need to compute
                     valid_missing_idx.append(idx)
                     valid_missing_texts.append(missing_texts[j])
-            
-            # Set negative cache for items that were already negative hits (refresh TTL)
-            if negative_indices:
-                negative_items = [
-                    (texts[i], model_name) for i in negative_indices
-                ]
+
+            # Refresh TTL for items that were already negative hits
+            if negative_enabled and negative_indices:
+                negative_items = [(texts[i], model_name) for i in negative_indices]
                 await self._set_negative_cache_many(negative_items)
-            
+
             # Compute only valid items
             if valid_missing_texts:
-                computed = np.asarray(await compute_fn(valid_missing_texts), dtype=VECTOR_DTYPE)
+                try:
+                    computed = np.asarray(
+                        await compute_fn(valid_missing_texts), dtype=VECTOR_DTYPE
+                    )
+                except Exception:
+                    if negative_enabled:
+                        await self._set_negative_cache_many(
+                            [(texts[i], model_name) for i in valid_missing_idx]
+                        )
+                    raise
+
+                if computed.size == 0:
+                    # Empty model output: mark every attempted text as negative.
+                    if negative_enabled:
+                        await self._set_negative_cache_many(
+                            [(texts[i], model_name) for i in valid_missing_idx]
+                        )
+                    return [result for result in results if result is not None]
+
                 if computed.ndim == 1:
                     computed = computed.reshape(1, -1)
-                if computed.shape[0] != len(valid_missing_idx):
-                    raise ValueError(
-                        f"compute_fn returned {computed.shape[0]} vectors for {len(valid_missing_idx)} texts"
+
+                # Missing tail vectors are treated as negative results.
+                computed_count = min(computed.shape[0], len(valid_missing_idx))
+                if computed_count < len(valid_missing_idx) and negative_enabled:
+                    await self._set_negative_cache_many(
+                        [
+                            (texts[i], model_name)
+                            for i in valid_missing_idx[computed_count:]
+                        ]
                     )
-                
+
                 # Validate computed vectors and cache/store valid ones
                 async with self._redis.pipeline(transaction=False) as pipe:
-                    for j, idx in enumerate(valid_missing_idx):
+                    for j in range(computed_count):
+                        idx = valid_missing_idx[j]
                         vector = computed[j]
                         # Check for NaN/Inf vectors (invalid)
                         if not np.isfinite(vector).all():
-                            # Set negative cache for invalid vector
-                            await self.set_negative_cache(texts[idx], model_name)
+                            if negative_enabled:
+                                await self.set_negative_cache(texts[idx], model_name)
                             results[idx] = None
                         else:
                             # Cache valid vector
@@ -207,7 +234,7 @@ class EmbeddingCache:
                             )
                             results[idx] = vector
                     await pipe.execute()
-        
+
         return [result for result in results if result is not None]
 
     async def get_negative_cache(self, text: str, model_name: str) -> bool:

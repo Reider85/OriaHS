@@ -312,6 +312,8 @@ class TestVectorSearchPushdown:
             query="test",
             tenant_id=uuid4(),
             filters=SearchFilters(),
+            collection_name="test_collection",
+            model_name="bge-m3",
             pushdown_ids=[],
         )
         assert result == []
@@ -341,6 +343,8 @@ class TestVectorSearchPushdown:
             query="test",
             tenant_id=uuid4(),
             filters=SearchFilters(),
+            collection_name="test_collection",
+            model_name="bge-m3",
             pushdown_ids=doc_ids,
         )
 

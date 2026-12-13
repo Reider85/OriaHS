@@ -46,11 +46,21 @@ _PREEXISTING_VECTOR = [0.0, 1.0, *([0.0] * (DIMENSION - 2))]
 
 
 class StubEmbedder:
-    """Deterministic 1024-dim embedder — replaces bge-m3 in tests."""
+    """Deterministic 1024-dim embedder that replaces bge-m3 in tests."""
 
     async def embed_texts(self, texts: list[str]) -> np.ndarray:
         vector = np.array(_EMBED_VECTOR, dtype=np.float32)
         return np.tile(vector, (len(texts), 1))
+
+    async def embed_document(self, title: str, content: str, attributes=None):
+        from types import SimpleNamespace
+
+        vector = np.array(_EMBED_VECTOR, dtype=np.float32)
+        chunk = SimpleNamespace(chunk_idx=0, section_type="document")
+        return SimpleNamespace(
+            strategy="single",
+            chunks=[SimpleNamespace(chunk=chunk, vector=vector)],
+        )
 
 
 @pytest.fixture(scope="session")

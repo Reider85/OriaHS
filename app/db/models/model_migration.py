@@ -8,7 +8,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Integer, Text, func
+from sqlalchemy import Boolean, Float, Integer, Text, text
 
 
 class MigrationStatus(str, enum.Enum):
@@ -16,8 +16,9 @@ class MigrationStatus(str, enum.Enum):
 
     INIT = "init"
     CANARY = "canary"
+    CANARY_PASSED = "canary_passed"
     CANARY_FAILED = "canary_failed"
-    BACKFILL = "backfill"
+    BACKFILLED = "backfilled"
     BACKFILL_FAILED = "backfill_failed"
     PROMOTED = "promoted"
     ROLLED_BACK = "rolled_back"
@@ -36,7 +37,7 @@ class ModelMigration(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         primary_key=True,
-        server_default=func.uuid4()
+        server_default=text("gen_random_uuid()"),
     )
     old_model_name: Mapped[str] = mapped_column(Text, nullable=False)
     new_model_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -46,10 +47,10 @@ class ModelMigration(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, default="init")
 
     # Canary similarity results
-    canary_avg_similarity: Mapped[float | None] = mapped_column(Integer, nullable=True)
-    canary_min_similarity: Mapped[float | None] = mapped_column(Integer, nullable=True)
-    canary_max_similarity: Mapped[float | None] = mapped_column(Integer, nullable=True)
-    canary_passed: Mapped[bool | None] = mapped_column(nullable=True)
+    canary_avg_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    canary_min_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    canary_max_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    canary_passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # S3 snapshot key for rollback
     snapshot_s3_key: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -60,11 +61,11 @@ class ModelMigration(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        server_default="now()",
+        server_default=text("now()"),
         nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        server_default="now()",
+        server_default=text("now()"),
         nullable=False
     )
     promoted_at: Mapped[datetime | None] = mapped_column(nullable=True)

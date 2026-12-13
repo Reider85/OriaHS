@@ -67,7 +67,7 @@ class SnapshotManager:
             )
 
         # Update metrics
-        migration_snapshots_created_total.inc(labels={"collection": collection})
+        migration_snapshots_created_total.labels(collection=collection).inc()
 
         logger.info(
             "Snapshot created and uploaded",

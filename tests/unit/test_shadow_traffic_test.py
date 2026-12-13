@@ -356,7 +356,7 @@ class TestShadowLogging:
         self.feature_flags = FeatureFlags()
         self.service = ShadowTrafficService(self.config, self.feature_flags)
 
-    @patch("app.db.queries.search_events.SearchEventQueries")
+    @patch("app.services.shadow_traffic.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
     async def test_log_shadow_success(self, mock_get_settings, mock_session_factory, mock_queries_class):
@@ -369,7 +369,10 @@ class TestShadowLogging:
         # Mock queries and session
         mock_queries = AsyncMock()
         mock_session = AsyncMock()
-        mock_session_factory.return_value.__aenter__.return_value = mock_session
+        mock_session_factory.return_value.__aenter__ = AsyncMock(
+            return_value=mock_session
+        )
+        mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
 
         # Mock SearchEventQueries constructor to return our mock
         def mock_search_event_queries_constructor(config):
@@ -421,13 +424,13 @@ class TestShadowLogging:
         assert treatment_call[1]["variant"] == "treatment"
         assert treatment_call[1]["experiment_id"] == "shadow-exp"
 
-    @patch("app.db.queries.search_events.SearchEventQueries")
+    @patch("app.services.shadow_traffic.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
     async def test_log_shadow_multi_strategy(self, mock_get_settings, mock_session_factory, mock_queries_class):
         """Test shadow traffic logging with multiple treatment strategies."""
         self.config.strategies = ["weighted", "rrf"]
-        ShadowTrafficService(self.config, self.feature_flags)
+        service = ShadowTrafficService(self.config, self.feature_flags)
 
         # Mock settings
         mock_settings = AsyncMock()
@@ -437,7 +440,10 @@ class TestShadowLogging:
         # Mock queries
         mock_queries = AsyncMock()
         mock_session = AsyncMock()
-        mock_session_factory.return_value.__aenter__.return_value = mock_session
+        mock_session_factory.return_value.__aenter__ = AsyncMock(
+            return_value=mock_session
+        )
+        mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
 
         # Mock SearchEventQueries constructor to return our mock
         def mock_search_event_queries_constructor(config):
@@ -492,7 +498,7 @@ class TestShadowIntegration:
         self.feature_flags = FeatureFlags()
         self.feature_flags.shadow_traffic_enabled = True
 
-    @patch("app.db.queries.search_events.SearchEventQueries")
+    @patch("app.services.shadow_traffic.SearchEventQueries")
     @patch("app.services.shadow_traffic.ShadowTrafficService.run_shadow")
     async def test_orchestrator_shadow_integration(self, mock_run_shadow, mock_log_shadow):
         """Test orchestrator integration with shadow traffic."""
@@ -511,7 +517,6 @@ class TestShadowIntegration:
         )
 
         # Mock shadow result
-        request = SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def")
         mock_shadow_result = AsyncMock()
 
         mock_run_shadow.return_value = mock_shadow_result

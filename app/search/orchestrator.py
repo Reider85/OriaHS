@@ -638,6 +638,7 @@ class SearchOrchestrator:
                             bg_session, req.tenant_id, len(req.query)
                         )
 
+                    await bg_session.commit()
                     logger.debug("Search event logged", extra={"tenant_id": str(req.tenant_id)})
 
             except Exception as e:
@@ -721,7 +722,7 @@ class SearchOrchestrator:
 
         # Get active search target (collection and model name)
         try:
-            collection_name, model_name = get_active_search_target(self._session)
+            collection_name, model_name = await get_active_search_target(self._session)
         except Exception:
             # Fallback to default settings if there's any error
             collection_name = settings.qdrant.collection
@@ -1215,6 +1216,7 @@ class SearchOrchestrator:
             metrics.search_degraded_total.labels(reason="deadline_exceeded").inc()
         if outcome.vec_error is not None:
             degraded = True
+            metrics.search_degraded_total.labels(reason="qdrant_unavailable").inc()
             logger.warning(
                 "Vector channel failed, degrading to lexical only",
                 extra={"error": str(outcome.vec_error)},

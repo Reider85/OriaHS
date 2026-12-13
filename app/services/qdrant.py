@@ -108,6 +108,21 @@ class QdrantService:
             points=points,
         )
 
+    async def create_collection(
+        self,
+        collection_name: str,
+        vector_size: int,
+        distance: str = "Cosine",
+    ) -> None:
+        """Create a collection with a single unnamed dense vector."""
+        await self._client.create_collection(
+            collection_name=collection_name,
+            vectors_config=qmodels.VectorParams(
+                size=vector_size,
+                distance=distance,
+            ),
+        )
+
     async def delete_collection(self, collection_name: str) -> None:
         """Delete a collection.
         
@@ -156,7 +171,7 @@ class QdrantService:
                 ),
                 qmodels.FieldCondition(
                     key="chunk_idx",
-                    match=qmodels.Range(gte=keep)
+                    range=qmodels.Range(gte=keep)
                 )
             ]
         )

@@ -76,6 +76,7 @@ async def delete_document(
 async def index_status(
     token: str,
     session: SessionDep,
+    response: Response,
 ) -> IndexStatusResponse:
     """Polling for read-your-writes: client checks if a document is searchable."""
     # Validate UUID format (FastAPI won't auto-validate str path param)
@@ -100,5 +101,6 @@ async def index_status(
     else:
         normalized = "pending"
 
-    response = IndexStatusResponse(token=token, status=normalized)
-    return response
+    # Polling responses must never be cached by intermediaries.
+    response.headers["Cache-Control"] = "no-store"
+    return IndexStatusResponse(token=token, status=normalized)

@@ -275,6 +275,8 @@ class ShadowTrafficService:
                     latency_ms=treatment_response.latency_ms,
                 )
 
+            await session.commit()
+
 
 class ShadowControlError(Exception):
     """Exception raised when control search fails in shadow traffic."""

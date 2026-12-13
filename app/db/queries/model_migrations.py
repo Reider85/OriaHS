@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from app.db.models.model_migration import ModelMigration
 
 
-def create_migration(
+async def create_migration(
     session: AsyncSession,
     old_model_name: str,
     new_model_name: str,
@@ -37,33 +37,35 @@ def create_migration(
         status=MigrationStatus.INIT,
     )
     session.add(migration)
-    session.commit()
-    session.refresh(migration)
+    await session.commit()
+    await session.refresh(migration)
     return migration
 
 
-def get_migration(session: AsyncSession, migration_id: uuid.UUID) -> ModelMigration | None:
+async def get_migration(session: AsyncSession, migration_id: uuid.UUID) -> ModelMigration | None:
     """Get a migration by ID."""
-    return session.get(ModelMigration, migration_id)
+    return await session.get(ModelMigration, migration_id)
 
 
-def get_latest_promoted(session: AsyncSession) -> ModelMigration | None:
+async def get_latest_promoted(session: AsyncSession) -> ModelMigration | None:
     """Get the latest promoted migration for dual-write and search switching."""
-    return session.scalars(
-        select(ModelMigration)
-        .where(ModelMigration.status == MigrationStatus.PROMOTED)
-        .order_by(ModelMigration.promoted_at.desc())
-        .limit(1)
+    return (
+        await session.scalars(
+            select(ModelMigration)
+            .where(ModelMigration.status == MigrationStatus.PROMOTED)
+            .order_by(ModelMigration.promoted_at.desc())
+            .limit(1)
+        )
     ).first()
 
 
-def get_dual_write_targets(session: AsyncSession) -> list[tuple[str, str]] | None:
+async def get_dual_write_targets(session: AsyncSession) -> list[tuple[str, str]] | None:
     """Get dual-write targets if a promoted migration exists.
     
     Returns list of (collection, model_name) tuples for dual-write.
     Returns None if no promoted migration exists.
     """
-    promoted = get_latest_promoted(session)
+    promoted = await get_latest_promoted(session)
     if not promoted:
         return None
 
@@ -78,7 +80,9 @@ _search_target_cache: dict[str, tuple[str, str]] = {}
 _search_target_cache_time: dict[str, datetime] = {}
 
 
-def get_active_search_target(session: AsyncSession, force_refresh: bool = False) -> tuple[str, str]:
+async def get_active_search_target(
+    session: AsyncSession, force_refresh: bool = False
+) -> tuple[str, str]:
     """Get active search target (collection, model_name).
     
     If a promoted migration exists, returns new collection and model.
@@ -98,7 +102,7 @@ def get_active_search_target(session: AsyncSession, force_refresh: bool = False)
         return _search_target_cache[cache_key]
 
     try:
-        promoted = get_latest_promoted(session)
+        promoted = await get_latest_promoted(session)
         if promoted:
             result = (promoted.new_collection, promoted.new_model_name)
         else:
@@ -122,7 +126,7 @@ def get_active_search_target(session: AsyncSession, force_refresh: bool = False)
         )
 
 
-def set_status(
+async def set_status(
     session: AsyncSession,
     migration_id: uuid.UUID,
     status: MigrationStatus,
@@ -138,11 +142,11 @@ def set_status(
             **kwargs,
         )
     )
-    session.execute(update_stmt)
-    session.commit()
+    await session.execute(update_stmt)
+    await session.commit()
 
 
-def update_canary_results(
+async def update_canary_results(
     session: AsyncSession,
     migration_id: uuid.UUID,
     avg_similarity: float,
@@ -151,7 +155,7 @@ def update_canary_results(
     passed: bool,
 ) -> None:
     """Update canary similarity results."""
-    set_status(
+    await set_status(
         session,
         migration_id,
         MigrationStatus.CANARY_PASSED if passed else MigrationStatus.CANARY_FAILED,
@@ -162,14 +166,14 @@ def update_canary_results(
     )
 
 
-def update_backfill_progress(
+async def update_backfill_progress(
     session: AsyncSession,
     migration_id: uuid.UUID,
     processed: int,
     total: int,
 ) -> None:
     """Update backfill progress and metrics."""
-    migration = get_migration(session, migration_id)
+    migration = await get_migration(session, migration_id)
     if not migration:
         return
 
@@ -178,32 +182,30 @@ def update_backfill_progress(
     migration.backfill_total = total
 
     # Update progress metric
-    migration_backfill_progress.set(
-        processed,
-        labels={"migration_id": str(migration_id)}
-    )
+    migration_backfill_progress.labels(
+        migration_id=str(migration_id)
+    ).set(processed)
 
     # Update speed metric if we have progress
     if processed > 0 and old_processed < processed:
         elapsed = (datetime.now() - migration.created_at).total_seconds()
         if elapsed > 0:
             speed = (processed - old_processed) / elapsed * 3600  # docs/hour
-            migration_backfill_speed.set(
-                speed,
-                labels={"migration_id": str(migration_id)}
-            )
+            migration_backfill_speed.labels(
+                migration_id=str(migration_id)
+            ).set(speed)
 
-    session.commit()
+    await session.commit()
 
 
-def mark_backfilled(session: AsyncSession, migration_id: uuid.UUID) -> None:
+async def mark_backfilled(session: AsyncSession, migration_id: uuid.UUID) -> None:
     """Mark migration as backfilled."""
-    set_status(session, migration_id, MigrationStatus.BACKFILLED)
+    await set_status(session, migration_id, MigrationStatus.BACKFILLED)
 
 
-def mark_promoted(session: AsyncSession, migration_id: uuid.UUID) -> None:
+async def mark_promoted(session: AsyncSession, migration_id: uuid.UUID) -> None:
     """Mark migration as promoted and set promoted_at timestamp."""
-    set_status(
+    await set_status(
         session,
         migration_id,
         MigrationStatus.PROMOTED,
@@ -211,14 +213,14 @@ def mark_promoted(session: AsyncSession, migration_id: uuid.UUID) -> None:
     )
 
 
-def mark_rolled_back(session: AsyncSession, migration_id: uuid.UUID) -> None:
+async def mark_rolled_back(session: AsyncSession, migration_id: uuid.UUID) -> None:
     """Mark migration as rolled back."""
-    set_status(session, migration_id, MigrationStatus.ROLLED_BACK)
+    await set_status(session, migration_id, MigrationStatus.ROLLED_BACK)
 
 
-def mark_cleaned(session: AsyncSession, migration_id: uuid.UUID) -> None:
+async def mark_cleaned(session: AsyncSession, migration_id: uuid.UUID) -> None:
     """Mark migration as cleaned and set cleaned_at timestamp."""
-    set_status(
+    await set_status(
         session,
         migration_id,
         MigrationStatus.CLEANED,
@@ -226,15 +228,17 @@ def mark_cleaned(session: AsyncSession, migration_id: uuid.UUID) -> None:
     )
 
 
-def set_snapshot_s3_key(session: AsyncSession, migration_id: uuid.UUID, s3_key: str) -> None:
+async def set_snapshot_s3_key(
+    session: AsyncSession, migration_id: uuid.UUID, s3_key: str
+) -> None:
     """Set S3 snapshot key for the migration."""
-    migration = get_migration(session, migration_id)
+    migration = await get_migration(session, migration_id)
     if migration:
         migration.snapshot_s3_key = s3_key
-        session.commit()
+        await session.commit()
 
 
-def list_migrations(
+async def list_migrations(
     session: AsyncSession,
     limit: int = 50,
     status: MigrationStatus | None = None
@@ -245,16 +249,18 @@ def list_migrations(
     if status:
         query = query.where(ModelMigration.status == status)
 
-    return session.scalars(query.limit(limit)).all()
+    return (await session.scalars(query.limit(limit))).all()
 
 
-def is_cleanup_allowed(session: AsyncSession, migration_id: uuid.UUID, force: bool = False) -> bool:
+async def is_cleanup_allowed(
+    session: AsyncSession, migration_id: uuid.UUID, force: bool = False
+) -> bool:
     """Check if cleanup is allowed for a migration.
     
     Cleanup is allowed if:
     - Migration is promoted AND (force OR promoted_at + stable_days <= now)
     """
-    migration = get_migration(session, migration_id)
+    migration = await get_migration(session, migration_id)
     if not migration or migration.status != MigrationStatus.PROMOTED:
         return False
 

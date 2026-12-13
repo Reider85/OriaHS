@@ -77,7 +77,7 @@ class TestFacetsIntegration:
         facets = await mock_compute_facets(doc_ids, session, ["tags"], 20)
 
         assert "tags" in facets
-        assert len(facets["tags"]) == 6  # Total unique tags across all docs
+        assert len(facets["tags"]) == 9  # 3 docs × 3 unique tags each
 
         # Check that tags are counted correctly
         tag_counts = {bucket.value: bucket.count for bucket in facets["tags"]}
@@ -346,4 +346,4 @@ class TestFacetsIntegration:
 
         # Test top_n=10 (should return all unique tags)
         facets = await mock_compute_facets(doc_ids, session, ["tags"], 10)
-        assert len(facets["tags"]) == 30  # 10 docs * 3 tags each = 30 unique tags
+        assert len(facets["tags"]) == 10  # limited by top_n=10

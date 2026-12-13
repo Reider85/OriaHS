@@ -13,6 +13,8 @@ from uuid import uuid4
 import pytest
 import redis.asyncio as aioredis
 from httpx import ASGITransport, AsyncClient
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as qmodels
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -21,12 +23,15 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.qdrant import QdrantContainer
 from testcontainers.community.redis import RedisContainer
 
+from app.config import settings
 from app.db.models import Base, EmbeddingModel
 from app.db.queries.embedding_models import clear_default_model_cache
 from app.db.redis_client import get_redis_client
 from app.db.session import get_session
+from app.search import qdrant_client as qdrant_client_module
 
 
 def _to_asyncpg_url(url: str) -> str:
@@ -50,6 +55,27 @@ def redis_address() -> Iterator[tuple[str, int]]:
         yield host, int(redis_c.get_exposed_port(6379))
 
 
+@pytest.fixture(scope="session")
+def qdrant_url() -> Iterator[str]:
+    """Disposable Qdrant with the ``documents`` collection pre-created."""
+    with QdrantContainer() as qdrant_c:
+        host = qdrant_c.get_container_host_ip()
+        port = int(qdrant_c.get_exposed_port(6333))
+        url = f"http://{host}:{port}"
+        client = QdrantClient(url=url)
+        client.create_collection(
+            "documents",
+            vectors_config=qmodels.VectorParams(
+                size=1024, distance=qmodels.Distance.COSINE
+            ),
+        )
+        client.close()
+        settings.qdrant.url = url
+        qdrant_client_module.get_async_qdrant_client.cache_clear()
+        yield url
+        qdrant_client_module.get_async_qdrant_client.cache_clear()
+
+
 async def _seed_embedding_model(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.execute(
@@ -71,6 +97,8 @@ async def engine(pg_dsn: str) -> AsyncIterator[AsyncEngine]:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        # Start from a clean schema even if a previous test was interrupted.
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     await _seed_embedding_model(engine)
     yield engine
@@ -107,7 +135,11 @@ async def cold_start_user():
 
 
 @pytest.fixture
-async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
+async def wired_app(
+    engine: AsyncEngine,
+    async_redis: aioredis.Redis,
+    qdrant_url: str,
+):
     """FastAPI app wired to the test PG + Redis via dependency overrides.
 
     Returns ``(app, client)`` so individual tests can re-override
@@ -115,8 +147,14 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
     """
     from app.main import create_app
 
+    import app.db.session as db_session_module
+
     wrapper = create_app()
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
+    # Background tasks (search-event logging, shadow traffic) import the
+    # module-level factory directly, bypassing FastAPI dependency overrides.
+    original_session_factory = db_session_module.async_session_factory
+    db_session_module.async_session_factory = factory
 
     async def _get_session() -> AsyncIterator[AsyncSession]:
         async with factory() as session:
@@ -124,6 +162,17 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
 
     wrapper.dependency_overrides[get_session] = _get_session
     wrapper.dependency_overrides[get_redis_client] = lambda: async_redis
+
+    # Override session-bound services whose factories import get_session
+    # indirectly, so they always use the testcontainer database.
+    from app.api.deps import get_ab_testing_service
+    from app.services.ab_testing import ABTestingService
+
+    async def _get_test_ab_service():
+        async with factory() as session:
+            yield ABTestingService(session, settings.ab_testing)
+
+    wrapper.dependency_overrides[get_ab_testing_service] = _get_test_ab_service
 
     # Override get_throttle_service to use test infrastructure
     from app.api.routes import index as index_routes
@@ -143,3 +192,4 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield wrapper, client
     wrapper.dependency_overrides.clear()
+    db_session_module.async_session_factory = original_session_factory
