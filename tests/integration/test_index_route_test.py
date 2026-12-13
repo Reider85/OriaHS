@@ -222,7 +222,9 @@ async def test_index_route_throttle_202(wired_app, engine) -> None:
 
 
 @pytest.mark.slow
-async def test_index_throttle_returns_202_and_increments_metric(wired_app, engine) -> None:
+async def test_index_throttle_returns_202_and_increments_metric(
+    wired_app, engine, async_redis
+) -> None:
     """POST /index with 60k pending returns 202 + increments outbox_throttled_total (B-06)."""
     from app.observability import metrics
 
@@ -286,6 +288,9 @@ async def test_index_throttle_returns_202_and_increments_metric(wired_app, engin
             FROM documents WHERE external_ref LIKE 'low-pending-%'
         """)
         )
+
+    # Drop the 5s cached pending count so the fresh 1000-row outbox is read.
+    await async_redis.delete("throttle:pending_count")
 
     # Should not be throttled (201)
     resp = await client.post("/index", json=_payload(external_ref="low-pending-post"))

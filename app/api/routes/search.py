@@ -147,6 +147,7 @@ async def log_click(
             experiment_id=req.experiment_id,
             variant=variant,
         )
+        await session.commit()
 
         # Update user profile if personalization is enabled and user_id is provided
         if settings.feature_flags.personalization_enabled and req.user_id is not None:

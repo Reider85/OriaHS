@@ -8,7 +8,7 @@ backoff, the ``dead`` safety net and graceful-stop behaviour. No Docker.
 import asyncio
 import time
 from datetime import UTC, datetime
-from unittest.mock import ANY, AsyncMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import numpy as np
@@ -16,12 +16,25 @@ import pytest
 from prometheus_client import REGISTRY
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import ReconcilerConfig
+from app.config import ReconcilerConfig, settings
 from app.db.models import Document
 from app.db.queries import outbox as outbox_mod
 from app.db.queries.outbox import PendingOutboxRow
 from app.observability import metrics
 from app.reconciler.worker import ReconcilerWorker
+
+
+@pytest.fixture(autouse=True)
+def _no_dual_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep upsert tests in single-write mode (no promoted migration)."""
+    monkeypatch.setattr(
+        "app.reconciler.worker.get_dual_write_targets",
+        AsyncMock(return_value=None),
+    )
+    # Legacy single-embedding path by default; asymmetric tests opt back in.
+    monkeypatch.setattr(
+        settings.feature_flags, "asymmetric_indexing_enabled", False
+    )
 
 
 class _SessionCtx:
@@ -363,12 +376,14 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
 
     from app.embedding.chunking import DocumentChunk
 
+    monkeypatch.setattr(settings.feature_flags, "asymmetric_indexing_enabled", True)
     doc = _document(content_hash="doc-hash")  # Long content
     doc.title = "Test Title"
     doc.content = "word " * 1000
     session = AsyncMock(spec=AsyncSession)
     session.get = AsyncMock(return_value=doc)
     qdrant = AsyncMock()
+    qdrant.chunk_point_id = MagicMock(side_effect=lambda doc_id, idx: str(doc_id))
     qdrant.get_point_content_hash.return_value = None
     qdrant.upsert_points = AsyncMock()
     qdrant.prune_chunks = AsyncMock()
@@ -395,7 +410,7 @@ async def test_asymmetric_indexing_multi_chunks_upsert_points(monkeypatch: pytes
     embedding.embed_document.assert_awaited_once_with(
         title="Test Title",
         content="word " * 1000,
-        attributes={}
+        attributes={"category": "test"},
     )
 
     # Verify upsert_points called with 2 points
@@ -410,12 +425,14 @@ async def test_asymmetric_indexing_single_chunk_uses_upsert_point(monkeypatch: p
     """Test asymmetric indexing with single chunk uses upsert_point (backward compatibility)."""
     from app.embedding.chunking import DocumentChunk
 
+    monkeypatch.setattr(settings.feature_flags, "asymmetric_indexing_enabled", True)
     doc = _document(content_hash="doc-hash")  # Test
     doc.title = "Test"
     doc.content = "short content"
     session = AsyncMock(spec=AsyncSession)
     session.get = AsyncMock(return_value=doc)
     qdrant = AsyncMock()
+    qdrant.chunk_point_id = MagicMock(side_effect=lambda doc_id, idx: str(doc_id))
     qdrant.get_point_content_hash.return_value = None
     qdrant.upsert_point = AsyncMock()
     qdrant.prune_chunks = AsyncMock()
@@ -485,6 +502,7 @@ async def test_asymmetric_indexing_flag_off_uses_legacy_path(monkeypatch: pytest
 
 async def test_asymmetric_indexing_fast_path_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test that fast-path skip works with asymmetric indexing enabled."""
+    monkeypatch.setattr(settings.feature_flags, "asymmetric_indexing_enabled", True)
     doc = _document(content_hash="same")
     session = AsyncMock(spec=AsyncSession)
     session.get = AsyncMock(return_value=doc)

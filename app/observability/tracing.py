@@ -11,6 +11,7 @@ This module provides tracing setup and utilities:
 
 import hashlib
 import logging
+import logging as stdlib_logging
 from contextlib import contextmanager
 from typing import Any, ContextManager
 
@@ -22,6 +23,7 @@ from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from opentelemetry.trace import Span, Tracer
 
 from app.config import FeatureFlags, TracingConfig
@@ -54,9 +56,7 @@ def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) 
     # Configure tracer provider with sampling
     provider = TracerProvider(
         resource=resource,
-        sampler=trace.sampling.ParentBased(
-            trace.sampling.TraceIdRatioBased(config.sample_rate)
-        ),
+        sampler=ParentBased(TraceIdRatioBased(config.sample_rate)),
     )
 
     # Configure span processor with batch export
@@ -70,7 +70,7 @@ def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) 
 
     span_processor = BatchSpanProcessor(
         counting_exporter,
-        export_timeout_ms=config.export_interval_ms,
+        export_timeout_millis=config.export_interval_ms,
     )
     provider.add_span_processor(span_processor)
 
@@ -80,7 +80,7 @@ def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) 
     # Register instrumentations
     FastAPIInstrumentor().instrument_app(
         app,
-        excluded_handlers=["/health", "/metrics"],
+        excluded_urls="/health,/metrics",
         tracer_provider=provider,
     )
     RedisInstrumentor().instrument(tracer_provider=provider)
@@ -132,7 +132,7 @@ def span(tracer: Tracer, name: str, attributes: dict[str, Any] | None = None) ->
     Span
         The created span (active context).
     """
-    with tracer.start_span(name, attributes=attributes or {}) as span:
+    with tracer.start_as_current_span(name, attributes=attributes or {}) as span:
         yield span
 
 
@@ -155,9 +155,10 @@ def hash_user_id(user_id: Any) -> str:
 
 def _setup_logging_handler() -> None:
     """Bridge structlog to OTel logs for trace correlation."""
-    import logging as stdlib_logging
-
-    from opentelemetry.sdk.logging import LoggingHandler
+    try:
+        from opentelemetry.sdk._logs import LoggingHandler
+    except ImportError:  # older SDK layouts
+        from opentelemetry.sdk.logging import LoggingHandler
 
     # Create OTel logger
     otel_logger = stdlib_logging.getLogger("oriahs.structlog")
@@ -211,7 +212,7 @@ def _setup_logging_handler() -> None:
             structlog.processors.JSONRenderer(),  # Keep JSON output
         ],
         wrapper_class=structlog.make_filtering_bound_logger(
-            getattr(stdlib_logging, logging.getLogger().getEffectiveLevel(), logging.INFO)
+            stdlib_logging.getLogger().getEffectiveLevel()
         ),
         context_class=dict,
         logger_factory=structlog.PrintLoggerFactory(file=stdlib_logging.StreamHandler().stream),

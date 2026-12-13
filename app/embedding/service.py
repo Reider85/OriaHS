@@ -40,6 +40,11 @@ class EmbeddingService:
         self._load_lock = asyncio.Lock()
         self._device: str | None = None
 
+    @property
+    def config(self) -> EmbeddingConfig:
+        """Expose the active embedding configuration."""
+        return self._config
+
     def _resolve_device(self) -> str:
         if self._config.device != "auto":
             return self._config.device

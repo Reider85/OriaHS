@@ -131,6 +131,11 @@ def reset_negative_cache_stats() -> None:
     _negative_cache_hits = 0
     _negative_cache_misses = 0
     negative_cache_hit_rate.set(0.0)
+    # prometheus_client counters cannot be decremented; reset their internal
+    # single-sample value directly so tests start from a clean slate.
+    negative_cache_hits_total._value.set(0)
+    negative_cache_misses_total._value.set(0)
+    negative_cache_sets_total._value.set(0)
 
 # ---------------------------------------------------------------------------
 # OpenTelemetry tracing metrics — incremented by CountingSpanExporter

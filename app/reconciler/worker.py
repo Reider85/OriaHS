@@ -228,7 +228,7 @@ class ReconcilerWorker:
         await get_active_model_by_name(session, document.embedding_model)
 
         # Check for dual-write targets (promoted migration)
-        dual_targets = get_dual_write_targets(session)
+        dual_targets = await get_dual_write_targets(session)
 
         if dual_targets:
             # Dual-write mode: compute vectors for each target and upsert to both collections
@@ -284,8 +284,13 @@ class ReconcilerWorker:
                     payload=payload,
                 ))
 
-            # Upsert points and prune stale chunks
-            await self._qdrant.upsert_points(points)
+            # Single-chunk documents keep the legacy point-id/upsert path.
+            if len(points) == 1:
+                await self._qdrant.upsert_point(
+                    document.id, points[0].vector, points[0].payload
+                )
+            else:
+                await self._qdrant.upsert_points(points)
             await self._qdrant.prune_chunks(document.id, keep=len(points))
         else:
             # Legacy single embedding (P-05)

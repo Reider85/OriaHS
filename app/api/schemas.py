@@ -5,7 +5,6 @@ models here. Status values are frozen here so the fast-path no-op is
 observable to clients instead of being a silent 201.
 """
 
-from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -285,7 +284,6 @@ class ShadowExperimentCreate(BaseModel):
     treatment_strategies: list[str]  # alternative strategies to evaluate
 
 
-@dataclass
 class VariantMetrics(BaseModel):
     """Variant metrics for shadow comparison."""
 

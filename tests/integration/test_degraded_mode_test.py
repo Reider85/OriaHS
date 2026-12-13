@@ -113,15 +113,25 @@ async def test_search_partial_timeout(wired_app) -> None:
         },
     )
 
-    # Search with very short timeout
+    # Search with a short timeout and a deliberately slow vector channel.
     search_body = {
         "query": "Timeout test",
         "tenant_id": tenant_id,
-        "timeout_ms": 10,  # Very short timeout
+        "timeout_ms": 500,
         "top_k": 10,
     }
 
-    resp = await client.post("/search", json=search_body)
+    async def slow_vector_search(*_args, **_kwargs):
+        import asyncio
+
+        await asyncio.sleep(2.0)
+        return []
+
+    with patch(
+        "app.search.orchestrator.vector_search",
+        side_effect=slow_vector_search,
+    ):
+        resp = await client.post("/search", json=search_body)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -207,9 +217,10 @@ async def test_search_metrics_incremented(wired_app) -> None:
 
     from app.observability import metrics
 
-    # Get initial values
-    initial_degraded = metrics.search_degraded_total._value._value
-    initial_partial = metrics.search_partial_total._value._value
+    # Get initial values (the counter is labeled, so read the specific series)
+    initial_degraded = metrics.search_degraded_total.labels(
+        reason="qdrant_unavailable"
+    )._value.get()
 
     with patch(
         "app.search.orchestrator.vector_search",
@@ -223,8 +234,12 @@ async def test_search_metrics_incremented(wired_app) -> None:
     assert data["degraded"] is True
 
     # Verify metrics were incremented
-    assert metrics.search_degraded_total._value._value > initial_degraded
-    # Partial may or may not be incremented depending on timing
+    assert (
+        metrics.search_degraded_total.labels(
+            reason="qdrant_unavailable"
+        )._value.get()
+        > initial_degraded
+    )
 
 
 @pytest.mark.slow
@@ -251,7 +266,12 @@ async def test_search_deadlock_retry_integration(wired_app, engine) -> None:
         "top_k": 10,
     }
 
-    resp = await client.post("/search", json=search_body)
+    with patch(
+        "app.search.orchestrator.vector_search",
+        new_callable=AsyncMock,
+        return_value=[],
+    ):
+        resp = await client.post("/search", json=search_body)
 
     assert resp.status_code == 200
     data = resp.json()

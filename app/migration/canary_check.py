@@ -3,6 +3,7 @@
 Provides canary similarity computation and validation logic.
 """
 
+import uuid
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -10,6 +11,7 @@ from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
 
 from app.config import settings
+from app.db.models.document import Document
 from app.db.queries.model_migrations import update_canary_results
 from app.db.session import AsyncSession
 from app.embedding.service import EmbeddingService
@@ -155,23 +157,30 @@ async def run_canary_check(
         CanaryReport with results
     """
     # Sample documents
-    total_docs = session.scalar(
+    total_docs = await session.scalar(
         select(func.count())
-        .select_from(EmbeddingModel.__table__)
+        .select_from(Document.__table__)
+        .where(Document.deleted_at.is_(None))
     )
 
-    target_count = max(1, int(total_docs * percentage))
+    target_count = max(1, int((total_docs or 0) * percentage))
     max_docs = settings.migration.max_canary_docs
 
     if target_count > max_docs:
         target_count = max_docs
 
     # Get document IDs for canary using deterministic sampling
-    doc_ids = session.scalars(
-        select(EmbeddingModel.id)
-        .where(func.hashtext(EmbeddingModel.name) < percentage * 100)
-        .order_by(func.md5(EmbeddingModel.name))
-        .limit(target_count)
+    doc_ids = (
+        await session.scalars(
+            select(Document.id)
+            .where(
+                Document.deleted_at.is_(None),
+                func.abs(func.hashtext(Document.external_ref)) % 100
+                <= percentage * 100,
+            )
+            .order_by(func.md5(Document.external_ref))
+            .limit(target_count)
+        )
     ).all()
 
     if not doc_ids:
@@ -193,9 +202,8 @@ async def run_canary_check(
     )
 
     # Get document contents for new embeddings
-    documents = session.scalars(
-        select(EmbeddingModel)
-        .where(EmbeddingModel.id.in_(doc_ids))
+    documents = (
+        await session.scalars(select(Document).where(Document.id.in_(doc_ids)))
     ).all()
 
     # Create content-to-id mapping
@@ -244,9 +252,9 @@ async def run_canary_check(
     passed = min_sim >= min_threshold and avg_sim <= max_threshold
 
     # Update migration record
-    update_canary_results(
+    await update_canary_results(
         session,
-        migration_id,
+        uuid.UUID(migration_id),
         avg_sim,
         min_sim,
         max_sim,
@@ -254,18 +262,15 @@ async def run_canary_check(
     )
 
     # Update metrics
-    migration_canary_similarity.set(
-        avg_sim,
-        labels={"migration_id": migration_id, "kind": "avg"}
-    )
-    migration_canary_similarity.set(
-        min_sim,
-        labels={"migration_id": migration_id, "kind": "min"}
-    )
-    migration_canary_similarity.set(
-        max_sim,
-        labels={"migration_id": migration_id, "kind": "max"}
-    )
+    migration_canary_similarity.labels(
+        migration_id=migration_id, kind="avg"
+    ).set(avg_sim)
+    migration_canary_similarity.labels(
+        migration_id=migration_id, kind="min"
+    ).set(min_sim)
+    migration_canary_similarity.labels(
+        migration_id=migration_id, kind="max"
+    ).set(max_sim)
 
     logger.info(
         "Canary check completed",
@@ -301,14 +306,14 @@ def _cosine_similarity(vec1: list[float], vec2: list[float]) -> float:
     return dot_product / (norm1 * norm2)
 
 
-def sample_document_ids(
+async def sample_document_ids(
     session: AsyncSession,
     total: int,
     percentage: float,
     max_docs: int | None = None,
-) -> list[str]:
+) -> list[uuid.UUID]:
     """Sample document IDs deterministically.
-    
+
     Uses hash-based sampling for reproducible results.
     """
     target_count = max(1, int(total * percentage))
@@ -317,11 +322,17 @@ def sample_document_ids(
         target_count = min(target_count, max_docs)
 
     # Sample using hash-based deterministic selection
-    doc_ids = session.scalars(
-        select(EmbeddingModel.id)
-        .where(func.hashtext(EmbeddingModel.name) < percentage * 100)
-        .order_by(func.md5(EmbeddingModel.name))
-        .limit(target_count)
+    doc_ids = (
+        await session.scalars(
+            select(Document.id)
+            .where(
+                Document.deleted_at.is_(None),
+                func.abs(func.hashtext(Document.external_ref)) % 100
+                <= percentage * 100,
+            )
+            .order_by(func.md5(Document.external_ref))
+            .limit(target_count)
+        )
     ).all()
 
     return list(doc_ids)

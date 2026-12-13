@@ -42,7 +42,7 @@ async def delete_user(
         {"deleted": true} (always true, idempotent operation)
     """
     await personalization_service.gdpr_delete(user_id, user_id)  # TODO: tenant_id needed?
-    return dict[str, bool]
+    return {"deleted": True}
 
 
 @router.get("/{user_id}/profile")

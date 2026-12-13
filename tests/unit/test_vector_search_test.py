@@ -193,7 +193,8 @@ async def test_results_sorted_by_score_desc_and_k_forwarded() -> None:
     call = client.search.await_args
     # With asymmetric indexing enabled (default), limit should be 15 (k*3, capped at 200)
     from unittest.mock import patch
-    with patch('app.config.settings') as mock_settings:
+
+    with patch("app.search.vector.settings") as mock_settings:
         mock_settings.feature_flags.asymmetric_indexing_enabled = True
         hits = await vector_search(
             session=_fake_session({}),
@@ -316,7 +317,7 @@ async def test_vector_search_no_aggregation_for_unique_docs() -> None:
 async def test_vector_search_truncates_to_k_after_aggregation() -> None:
     """Test that search returns at most k hits after aggregation."""
     tenant = uuid.uuid4()
-    doc_a, doc_b, doc_c, doc_d = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    doc_a, doc_b, doc_c = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
 
     # Return 4 points: 2 for doc_a, 1 for doc_b, 1 for doc_c (should aggregate to 3)
     client = MagicMock()
@@ -463,7 +464,8 @@ def test_snippet_length_constant() -> None:
     assert SNIPPET_LENGTH == 200
 
 
-def test_embed_query_none_returns_empty() -> None:
+@pytest.mark.asyncio
+async def test_embed_query_none_returns_empty() -> None:
     """Test that embed_query returning None (negative cache) returns empty results."""
     # Mock embedding service that returns None (negative cache hit)
     mock_service = MagicMock(spec=EmbeddingService)
@@ -478,7 +480,8 @@ def test_embed_query_none_returns_empty() -> None:
     mock_client.search = AsyncMock(return_value=[])
 
     # Call vector search
-    hits = vector_search(
+    hits = await vector_search(
+        session=AsyncMock(),
         qdrant_client=mock_client,
         embedding_service=mock_service,
         embedding_cache=mock_cache,

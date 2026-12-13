@@ -7,7 +7,6 @@ canary reindex with similarity checks, Qdrant snapshot management, and rollback
 capabilities. Implements dual-write pattern for safe transitions.
 """
 
-import asyncio
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -16,9 +15,9 @@ import structlog
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qdrant_models
 from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload
 
 from app.config import settings
+from app.db.models.document import Document
 from app.db.models.embedding_model import EmbeddingModel
 from app.db.models.model_migration import MigrationStatus, ModelMigration
 from app.db.queries.model_migrations import (
@@ -75,9 +74,6 @@ class MigrationService:
         self.embedding_new = embedding_new
         self.s3_client = s3_client
 
-        # Load the old model on init
-        asyncio.create_task(self.embedding_old._load_model())
-
     async def init_migration(
         self,
         new_model_name: str,
@@ -89,23 +85,27 @@ class MigrationService:
         Creates new embedding model record, new Qdrant collection, and migration record.
         """
         # Check for existing active migration
-        existing = self.session.scalars(
-            select(ModelMigration)
-            .where(ModelMigration.status.in_([
-                MigrationStatus.INIT,
-                MigrationStatus.CANARY_PASSED,
-                MigrationStatus.CANARY_FAILED,
-                MigrationStatus.BACKFILLED,
-            ]))
+        existing = (
+            await self.session.scalars(
+                select(ModelMigration)
+                .where(ModelMigration.status.in_([
+                    MigrationStatus.INIT,
+                    MigrationStatus.CANARY_PASSED,
+                    MigrationStatus.CANARY_FAILED,
+                    MigrationStatus.BACKFILLED,
+                ]))
+            )
         ).first()
 
         if existing:
             raise ValueError(f"Migration already in progress: {existing.id}")
 
         # Get current default model and collection
-        current_model = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.is_default)
+        current_model = (
+            await self.session.scalars(
+                select(EmbeddingModel)
+                .where(EmbeddingModel.is_default)
+            )
         ).first()
 
         if not current_model:
@@ -115,7 +115,7 @@ class MigrationService:
         old_collection = settings.qdrant.collection
 
         # Generate new collection name
-        new_collection = self._generate_new_collection_name(old_collection)
+        new_collection = await self._generate_new_collection_name(old_collection)
 
         # Create new embedding model record
         new_model = EmbeddingModel(
@@ -123,27 +123,16 @@ class MigrationService:
             dimension=new_dimension,
             is_default=False,  # Will be promoted later
             is_active=True,
-            hf_model_id=new_hf_model or new_model_name,  # Default to model name
         )
         self.session.add(new_model)
-        self.session.commit()
-        self.session.refresh(new_model)
+        await self.session.commit()
+        await self.session.refresh(new_model)
 
         # Create new Qdrant collection
-        from qdrant_client.http import models as qdrant_models
-
-        collection_config = qdrant_models.CreateCollection(
-            vectors=qdrant_models.VectorsConfig(
-                size=new_dimension,
-                distance="Cosine"
-            ),
-            replication_factor=settings.qdrant.replication_factor,
-        )
-
-        await self.qdrant_client._client.create_collection(new_collection, collection_config)
+        await self.qdrant_client.create_collection(new_collection, new_dimension)
 
         # Create migration record
-        migration = create_migration(
+        migration = await create_migration(
             self.session,
             old_model_name=old_model_name,
             new_model_name=new_model_name,
@@ -163,7 +152,7 @@ class MigrationService:
 
         return str(migration.id)
 
-    def _generate_new_collection_name(self, base_collection: str) -> str:
+    async def _generate_new_collection_name(self, base_collection: str) -> str:
         """Generate new collection name with suffix or version."""
         suffix = settings.migration.collection_suffix
 
@@ -171,11 +160,11 @@ class MigrationService:
         new_name = f"{base_collection}{suffix}"
 
         # Check if it exists and increment if needed
-        if self.qdrant_client.collection_exists(new_name):
+        if await self.qdrant_client.collection_exists(new_name):
             counter = 2
             while True:
                 new_name = f"{base_collection}_v{counter}"
-                if not self.qdrant_client.collection_exists(new_name):
+                if not await self.qdrant_client.collection_exists(new_name):
                     break
                 counter += 1
 
@@ -191,12 +180,16 @@ class MigrationService:
         Returns canary report with similarity statistics.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
 
-        if migration.status not in [MigrationStatus.INIT, MigrationStatus.CANARY_FAILED]:
+        if migration.status not in [
+            MigrationStatus.INIT,
+            MigrationStatus.CANARY_PASSED,
+            MigrationStatus.CANARY_FAILED,
+        ]:
             raise ValueError(
                 f"Cannot run canary on migration {migration_id} with status {migration.status}"
             )
@@ -207,7 +200,7 @@ class MigrationService:
                 config=EmbeddingConfig(
                     model_name=migration.new_model_name,
                     hf_model=migration.new_hf_model,
-                    expected_dimension=migration.new_model.dimension,
+                    expected_dimension=settings.embedding.expected_dimension,
                     device=settings.embedding.device,
                     cache=EmbeddingCache(),
                 )
@@ -215,11 +208,12 @@ class MigrationService:
             await self.embedding_new._load_model()
 
         # Sample documents
-        total_docs = self.session.scalar(
+        total_docs = await self.session.scalar(
             select(func.count())
-            .select_from(EmbeddingModel.__table__)
-            .where(func.hashtext(EmbeddingModel.name) < percentage * 100)
+            .select_from(Document.__table__)
+            .where(Document.deleted_at.is_(None))
         )
+        total_docs = total_docs or 0
 
         target_count = max(1, int(total_docs * percentage))
         max_docs = settings.migration.max_canary_docs
@@ -228,11 +222,17 @@ class MigrationService:
             target_count = max_docs
 
         # Get document IDs for canary
-        doc_ids = self.session.scalars(
-            select(EmbeddingModel.id)
-            .where(func.hashtext(EmbeddingModel.name) < percentage * 100)
-            .order_by(func.md5(EmbeddingModel.name))
-            .limit(target_count)
+        doc_ids = (
+            await self.session.scalars(
+                select(Document.id)
+                .where(
+                    Document.deleted_at.is_(None),
+                    func.abs(func.hashtext(Document.external_ref)) % 100
+                    <= percentage * 100,
+                )
+                .order_by(func.md5(Document.external_ref))
+                .limit(target_count)
+            )
         ).all()
 
         if not doc_ids:
@@ -247,17 +247,17 @@ class MigrationService:
             }
 
         # Retrieve old vectors from Qdrant
-        old_vectors = await self.qdrant_client.retrieve(
-            migration.old_collection,
+        old_vectors = await self.qdrant_client.retrieve_points(
             list(doc_ids),
+            collection_name=migration.old_collection,
             with_vector=True,
         )
 
         # Get document contents for new embeddings
-        documents = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.id.in_(doc_ids))
-            .options(joinedload(EmbeddingModel.content))
+        documents = (
+            await self.session.scalars(
+                select(Document).where(Document.id.in_(doc_ids))
+            )
         ).all()
 
         # Create content-to-id mapping
@@ -276,7 +276,7 @@ class MigrationService:
             # Find corresponding new embedding
             new_vector = None
             for i, content in enumerate(contents):
-                if content_to_id[content] == doc_id:
+                if str(content_to_id[content]) == str(doc_id):
                     new_vector = new_embeddings[i]
                     break
 
@@ -309,7 +309,7 @@ class MigrationService:
         passed = min_sim >= min_threshold and avg_sim <= max_threshold
 
         # Update migration record
-        update_canary_results(
+        await update_canary_results(
             self.session,
             migration_id_uuid,
             avg_sim,
@@ -319,18 +319,15 @@ class MigrationService:
         )
 
         # Update metrics
-        migration_canary_similarity.set(
-            avg_sim,
-            labels={"migration_id": migration_id, "kind": "avg"}
-        )
-        migration_canary_similarity.set(
-            min_sim,
-            labels={"migration_id": migration_id, "kind": "min"}
-        )
-        migration_canary_similarity.set(
-            max_sim,
-            labels={"migration_id": migration_id, "kind": "max"}
-        )
+        migration_canary_similarity.labels(
+            migration_id=migration_id, kind="avg"
+        ).set(avg_sim)
+        migration_canary_similarity.labels(
+            migration_id=migration_id, kind="min"
+        ).set(min_sim)
+        migration_canary_similarity.labels(
+            migration_id=migration_id, kind="max"
+        ).set(max_sim)
 
         logger.info(
             "Canary reindex completed",
@@ -372,7 +369,7 @@ class MigrationService:
         Returns S3 key for the snapshot.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
@@ -409,10 +406,10 @@ class MigrationService:
         )
 
         # Update migration record
-        set_snapshot_s3_key(self.session, migration_id_uuid, s3_key)
+        await set_snapshot_s3_key(self.session, migration_id_uuid, s3_key)
 
         # Update metrics
-        migration_snapshots_created_total.inc(labels={"collection": collection})
+        migration_snapshots_created_total.labels(collection=collection).inc()
 
         logger.info(
             "Qdrant snapshot created and uploaded",
@@ -434,7 +431,7 @@ class MigrationService:
         Processes documents in batches and updates progress.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
@@ -451,7 +448,7 @@ class MigrationService:
                 config=EmbeddingConfig(
                     model_name=migration.new_model_name,
                     hf_model=migration.new_hf_model,
-                    expected_dimension=migration.new_model.dimension,
+                    expected_dimension=settings.embedding.expected_dimension,
                     device=settings.embedding.device,
                     cache=EmbeddingCache(),
                 )
@@ -459,14 +456,15 @@ class MigrationService:
             await self.embedding_new._load_model()
 
         # Get total document count
-        total_docs = self.session.scalar(
+        total_docs = await self.session.scalar(
             select(func.count())
-            .select_from(EmbeddingModel.__table__)
-            .where(EmbeddingModel.deleted_at.is_(None))
+            .select_from(Document.__table__)
+            .where(Document.deleted_at.is_(None))
         )
+        total_docs = total_docs or 0
 
         migration.backfill_total = total_docs
-        self.session.commit()
+        await self.session.commit()
 
         # Process in batches
         processed = 0
@@ -474,12 +472,14 @@ class MigrationService:
 
         while processed < total_docs:
             # Get batch of documents
-            batch_docs = self.session.scalars(
-                select(EmbeddingModel)
-                .where(EmbeddingModel.deleted_at.is_(None))
-                .order_by(EmbeddingModel.id)
-                .offset(processed)
-                .limit(batch_size)
+            batch_docs = (
+                await self.session.scalars(
+                    select(Document)
+                    .where(Document.deleted_at.is_(None))
+                    .order_by(Document.id)
+                    .offset(processed)
+                    .limit(batch_size)
+                )
             ).all()
 
             if not batch_docs:
@@ -492,7 +492,7 @@ class MigrationService:
             points = []
             for i, doc in enumerate(batch_docs):
                 point = qdrant_models.PointStruct(
-                    id=doc.id,
+                    id=str(doc.id),
                     vector=embeddings[i],
                     payload={
                         "model_name": migration.new_model_name,
@@ -503,13 +503,15 @@ class MigrationService:
                 points.append(point)
 
             # Upsert to new collection
-            await self.qdrant_client.upsert(
-                migration.new_collection,
+            await self.qdrant_client.upsert_points(
                 points,
+                collection_name=migration.new_collection,
             )
 
             processed += len(batch_docs)
-            update_backfill_progress(self.session, migration_id_uuid, processed, total_docs)
+            await update_backfill_progress(
+                self.session, migration_id_uuid, processed, total_docs
+            )
 
             # Log progress
             if processed % (batch_size * 10) == 0:
@@ -524,7 +526,7 @@ class MigrationService:
                 )
 
         # Mark as backfilled
-        mark_backfilled(self.session, migration_id_uuid)
+        await mark_backfilled(self.session, migration_id_uuid)
 
         elapsed = (datetime.now() - start_time).total_seconds()
         speed = total_docs / elapsed * 3600 if elapsed > 0 else 0
@@ -551,7 +553,7 @@ class MigrationService:
         Switches default model, enables dual-write, and updates search targets.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
@@ -567,24 +569,30 @@ class MigrationService:
             raise ValueError("Cannot promote before backfill is complete")
 
         # Update default models
-        old_model = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.name == migration.old_model_name)
+        old_model = (
+            await self.session.scalars(
+                select(EmbeddingModel)
+                .where(EmbeddingModel.name == migration.old_model_name)
+            )
         ).first()
 
-        new_model = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.name == migration.new_model_name)
+        new_model = (
+            await self.session.scalars(
+                select(EmbeddingModel)
+                .where(EmbeddingModel.name == migration.new_model_name)
+            )
         ).first()
 
         if old_model:
             old_model.is_default = False
+            # Flush before promoting the new default to respect the unique index.
+            await self.session.flush()
 
         if new_model:
             new_model.is_default = True
 
         # Mark as promoted
-        mark_promoted(self.session, migration_id_uuid)
+        await mark_promoted(self.session, migration_id_uuid)
 
         logger.info(
             "Migration promoted",
@@ -605,7 +613,7 @@ class MigrationService:
         Switches default model back and optionally restores from snapshot.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
@@ -614,24 +622,29 @@ class MigrationService:
             raise ValueError(f"Cannot rollback migration with status {migration.status}")
 
         # Update default models back
-        old_model = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.name == migration.old_model_name)
+        old_model = (
+            await self.session.scalars(
+                select(EmbeddingModel)
+                .where(EmbeddingModel.name == migration.old_model_name)
+            )
         ).first()
 
-        new_model = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.name == migration.new_model_name)
+        new_model = (
+            await self.session.scalars(
+                select(EmbeddingModel)
+                .where(EmbeddingModel.name == migration.new_model_name)
+            )
         ).first()
+
+        if new_model:
+            new_model.is_default = False
+            await self.session.flush()
 
         if old_model:
             old_model.is_default = True
 
-        if new_model:
-            new_model.is_default = False
-
         # Mark as rolled back
-        mark_rolled_back(self.session, migration_id_uuid)
+        await mark_rolled_back(self.session, migration_id_uuid)
 
         # Update metrics
         migration_rollbacks_total.inc()
@@ -685,13 +698,15 @@ class MigrationService:
         Deletes old collection and migration record.
         """
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
 
-        if not is_cleanup_allowed(self.session, migration_id, force):
-            raise ValueError("Cleanup not allowed: migration must be promoted for stable_days period")
+        if not await is_cleanup_allowed(self.session, migration_id_uuid, force):
+            raise ValueError(
+                "Cleanup not allowed: migration must be promoted for stable_days period"
+            )
 
         # Delete old collection
         try:
@@ -705,7 +720,7 @@ class MigrationService:
             )
 
         # Mark as cleaned
-        mark_cleaned(self.session, migration_id_uuid)
+        await mark_cleaned(self.session, migration_id_uuid)
 
         logger.info(
             "Migration cleaned up",
@@ -721,26 +736,16 @@ class MigrationService:
         collection = collection_name or settings.qdrant.collection
 
         # Ensure collection exists
-        from qdrant_client.http import models as qdrant_models
-
-        try:
-            await self.qdrant_client._client.get_collection(collection)
-        except Exception:
-            # Collection doesn't exist, create it
-            collection_config = qdrant_models.CreateCollection(
-                vectors=qdrant_models.VectorsConfig(
-                    size=settings.embedding.dimension,
-                    distance="Cosine"
-                ),
-                replication_factor=settings.qdrant.replication_factor,
+        if not await self.qdrant_client.collection_exists(collection):
+            await self.qdrant_client.create_collection(
+                collection, settings.embedding.expected_dimension or 1024
             )
-            await self.qdrant_client._client.create_collection(collection, collection_config)
 
         # Get all live documents
-        documents = self.session.scalars(
-            select(EmbeddingModel)
-            .where(EmbeddingModel.deleted_at.is_(None))
-            .options(joinedload(EmbeddingModel.content))
+        documents = (
+            await self.session.scalars(
+                select(Document).where(Document.deleted_at.is_(None))
+            )
         ).all()
 
         if not documents:
@@ -759,7 +764,7 @@ class MigrationService:
         points = []
         for i, doc in enumerate(documents):
             point = qdrant_models.PointStruct(
-                id=doc.id,
+                id=str(doc.id),
                 vector=embeddings[i],
                 payload={
                     "model_name": settings.embedding.model_name,
@@ -769,7 +774,7 @@ class MigrationService:
             )
             points.append(point)
 
-        await self.qdrant_client.upsert(collection, points)
+        await self.qdrant_client.upsert_points(points, collection_name=collection)
 
         return {
             "collection": collection,
@@ -782,7 +787,7 @@ class MigrationService:
     async def status(self, migration_id: str) -> dict[str, Any]:
         """Get migration status and progress."""
         migration_id_uuid = uuid.UUID(migration_id)
-        migration = self.session.get(ModelMigration, migration_id_uuid)
+        migration = await self.session.get(ModelMigration, migration_id_uuid)
 
         if not migration:
             raise ValueError(f"Migration not found: {migration_id}")
@@ -801,8 +806,12 @@ class MigrationService:
             "snapshot_s3_key": migration.snapshot_s3_key,
             "backfill_processed": migration.backfill_processed,
             "backfill_total": migration.backfill_total,
-            "created_at": migration.created_at.isoformat(),
-            "updated_at": migration.updated_at.isoformat(),
+            "created_at": migration.created_at.isoformat()
+            if migration.created_at
+            else None,
+            "updated_at": migration.updated_at.isoformat()
+            if migration.updated_at
+            else None,
             "promoted_at": migration.promoted_at.isoformat() if migration.promoted_at else None,
             "cleaned_at": migration.cleaned_at.isoformat() if migration.cleaned_at else None,
         }

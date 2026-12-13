@@ -31,6 +31,20 @@ from app.migration.canary_check import compute_canary_report
 from app.services.qdrant import QdrantService
 
 
+def _scalar_result(value):
+    """Build an awaited-scalars result whose ``.first()`` returns *value*."""
+    result = MagicMock()
+    result.first.return_value = value
+    return result
+
+
+def _all_result(values):
+    """Build an awaited-scalars result whose ``.all()`` returns *values*."""
+    result = MagicMock()
+    result.all.return_value = values
+    return result
+
+
 class TestMigrationService:
     """Test MigrationService core functionality."""
 
@@ -69,15 +83,17 @@ class TestMigrationService:
     @pytest.mark.asyncio
     async def test_init_migration(self, migration_service, session):
         """Test migration initialization."""
-        # Mock existing model
+        # First scalars() checks the active migration (none), second the default model.
         existing_model = EmbeddingModel(
-            id=uuid.uuid4(),
             name="bge-m3-v1",
             dimension=1024,
             is_default=True,
             is_active=True,
         )
-        session.scalars.return_value.first.return_value = existing_model
+        session.scalars.side_effect = [
+            _scalar_result(None),
+            _scalar_result(existing_model),
+        ]
 
         # Mock commit and refresh
         session.commit = AsyncMock()
@@ -92,11 +108,11 @@ class TestMigrationService:
 
         # Verify migration created
         assert migration_id is not None
-        session.add.assert_called_once()
-        session.commit.assert_called_once()
+        assert session.add.call_count == 2  # new model + migration row
+        session.commit.assert_awaited()
 
         # Verify Qdrant collection created
-        migration_service.qdrant_client.create_collection.assert_called_once()
+        migration_service.qdrant_client.create_collection.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_init_migration_existing_error(self, migration_service, session):
@@ -111,7 +127,7 @@ class TestMigrationService:
             new_hf_model="BAAI/bge-m3-v2",
             status=MigrationStatus.INIT,
         )
-        session.scalars.return_value.first.return_value = existing_migration
+        session.scalars.return_value = _scalar_result(existing_migration)
 
         # Should raise error
         with pytest.raises(ValueError, match="Migration already in progress"):
@@ -135,9 +151,14 @@ class TestMigrationService:
         )
         session.get.return_value = migration
 
-        # Mock document retrieval
+        # Mock document retrieval: count, id sample, then full document rows.
         doc_id = uuid.uuid4()
-        session.scalars.return_value.all.return_value = [doc_id]
+        document = MagicMock(id=doc_id, content="test document content for canary")
+        session.scalar.return_value = 1
+        session.scalars.side_effect = [
+            _all_result([doc_id]),
+            _all_result([document]),
+        ]
 
         # Mock Qdrant retrieve
         old_vectors = [
@@ -147,13 +168,13 @@ class TestMigrationService:
                 payload={"content_hash": "abc123"},
             )
         ]
-        migration_service.qdrant_client.retrieve.return_value = old_vectors
+        migration_service.qdrant_client.retrieve_points.return_value = old_vectors
 
         # Mock embedding service
         migration_service.embedding_new.embed_texts.return_value = [[0.2, 0.3, 0.4]]
 
-        # Mock update_canary_results
-        with patch('app.db.queries.model_migrations.update_canary_results') as mock_update:
+        # Mock update_canary_results (bound in the service module)
+        with patch('app.services.migration.update_canary_results') as mock_update:
             # Run canary
             result = await migration_service.canary_reindex(
                 str(migration.id),
@@ -187,7 +208,8 @@ class TestMigrationService:
         session.get.return_value = migration
 
         # Mock no documents
-        session.scalars.return_value.all.return_value = []
+        session.scalar.return_value = 0
+        session.scalars.side_effect = [_all_result([])]
 
         # Run canary
         result = await migration_service.canary_reindex(
@@ -233,6 +255,7 @@ class TestMigrationService:
             new_hf_model="BAAI/bge-m3-v2",
             status=MigrationStatus.BACKFILLED,
             canary_passed=True,
+            snapshot_s3_key="snapshots/test.snapshot",
             backfill_processed=100,
             backfill_total=100,
         )
@@ -240,23 +263,22 @@ class TestMigrationService:
 
         # Mock models
         old_model = EmbeddingModel(
-            id=uuid.uuid4(),
             name="bge-m3-v1",
             dimension=1024,
             is_default=True,
             is_active=True,
         )
         new_model = EmbeddingModel(
-            id=uuid.uuid4(),
             name="bge-m3-v2",
             dimension=1024,
             is_default=False,
             is_active=True,
         )
+        session.scalars.return_value = _scalar_result(old_model)
         session.scalars.return_value.first.side_effect = [old_model, new_model]
 
-        # Mock mark_promoted
-        with patch('app.db.queries.model_migrations.mark_promoted') as mock_mark:
+        # Mock mark_promoted (bound in the service module)
+        with patch('app.services.migration.mark_promoted') as mock_mark:
             # Run promote
             await migration_service.promote(str(migration.id))
 
@@ -328,10 +350,10 @@ class TestBackfillWorker:
     @pytest.mark.asyncio
     async def test_backfill_worker_process_all(self, session, embedding_service):
         """Test backfill worker processing all documents."""
-        # Mock documents
+        # Mock documents (two batches of one)
         doc1 = MagicMock(id=uuid.uuid4(), content="test content 1")
         doc2 = MagicMock(id=uuid.uuid4(), content="test content 2")
-        session.scalars.return_value.all.return_value = [doc1, doc2]
+        session.scalars.side_effect = [_all_result([doc1]), _all_result([doc2])]
 
         # Mock total count
         session.scalar.return_value = 2
@@ -345,7 +367,7 @@ class TestBackfillWorker:
         )
 
         # Mock update_backfill_progress
-        with patch('app.db.queries.model_migrations.update_backfill_progress') as mock_update:
+        with patch('app.migration.backfill_worker.update_backfill_progress') as mock_update:
             # Process documents
             result = await worker.process_all_documents()
 
@@ -370,9 +392,11 @@ class TestMigrationQueries:
         """Create a mock database session."""
         return AsyncMock(spec=AsyncSession)
 
-    def test_create_migration(self, session):
+    @pytest.mark.asyncio
+    async def test_create_migration(self, session):
         """Test creating a migration record."""
-        migration = create_migration(
+        session.refresh = AsyncMock()
+        migration = await create_migration(
             session,
             old_model_name="bge-m3-v1",
             new_model_name="bge-m3-v2",
@@ -385,7 +409,8 @@ class TestMigrationQueries:
         assert migration.new_model_name == "bge-m3-v2"
         assert migration.status == MigrationStatus.INIT
         session.add.assert_called_once()
-        session.commit.assert_called_once()
+        session.commit.assert_awaited_once()
+        session.refresh.assert_awaited_once_with(migration)
 
     @pytest.mark.asyncio
     async def test_get_dual_write_targets(self, session):
@@ -400,9 +425,9 @@ class TestMigrationQueries:
             new_hf_model="BAAI/bge-m3-v2",
             status=MigrationStatus.PROMOTED,
         )
-        session.scalars.return_value.first.return_value = migration
+        session.scalars.return_value = _scalar_result(migration)
 
-        targets = get_dual_write_targets(session)
+        targets = await get_dual_write_targets(session)
 
         assert targets is not None
         assert len(targets) == 2
@@ -412,9 +437,9 @@ class TestMigrationQueries:
     @pytest.mark.asyncio
     async def test_get_dual_write_targets_none(self, session):
         """Test no dual write targets when no promoted migration."""
-        session.scalars.return_value.first.return_value = None
+        session.scalars.return_value = _scalar_result(None)
 
-        targets = get_dual_write_targets(session)
+        targets = await get_dual_write_targets(session)
 
         assert targets is None
 
@@ -431,9 +456,9 @@ class TestMigrationQueries:
             new_hf_model="BAAI/bge-m3-v2",
             status=MigrationStatus.PROMOTED,
         )
-        session.scalars.return_value.first.return_value = migration
+        session.scalars.return_value = _scalar_result(migration)
 
-        collection, model = get_active_search_target(session)
+        collection, model = await get_active_search_target(session, force_refresh=True)
 
         assert collection == "documents_v2"
         assert model == "bge-m3-v2"
@@ -441,19 +466,22 @@ class TestMigrationQueries:
     @pytest.mark.asyncio
     async def test_get_active_search_target_fallback(self, session):
         """Test fallback to default when no promoted migration."""
-        session.scalars.return_value.first.return_value = None
+        session.scalars.return_value = _scalar_result(None)
 
         # Mock settings
         with patch('app.db.queries.model_migrations.settings') as mock_settings:
             mock_settings.qdrant.collection = "documents"
             mock_settings.embedding.model_name = "bge-m3-v1"
 
-            collection, model = get_active_search_target(session)
+            collection, model = await get_active_search_target(
+                session, force_refresh=True
+            )
 
             assert collection == "documents"
             assert model == "bge-m3-v1"
 
-    def test_is_cleanup_allowed(self, session):
+    @pytest.mark.asyncio
+    async def test_is_cleanup_allowed(self, session):
         """Test cleanup permission check."""
         # Mock promoted migration
         migration = ModelMigration(
@@ -469,20 +497,21 @@ class TestMigrationQueries:
         session.get.return_value = migration
 
         # Should be allowed (past stable period)
-        assert is_cleanup_allowed(session, migration.id) is True
+        assert await is_cleanup_allowed(session, migration.id) is True
 
         # Should not be allowed with force=False and recent promote
         migration.promoted_at = datetime.now()
-        assert is_cleanup_allowed(session, migration.id, force=False) is False
+        assert await is_cleanup_allowed(session, migration.id, force=False) is False
 
         # Should be allowed with force=True
-        assert is_cleanup_allowed(session, migration.id, force=True) is True
+        assert await is_cleanup_allowed(session, migration.id, force=True) is True
 
-    def test_update_canary_results(self, session):
+    @pytest.mark.asyncio
+    async def test_update_canary_results(self, session):
         """Test updating canary results."""
         migration_id = uuid.uuid4()
 
-        update_canary_results(
+        await update_canary_results(
             session,
             migration_id,
             avg_similarity=0.85,
@@ -497,16 +526,30 @@ class TestMigrationQueries:
         assert "canary_avg_similarity" in str(update_stmt)
         assert "canary_passed" in str(update_stmt)
 
-    def test_update_backfill_progress(self, session):
+    @pytest.mark.asyncio
+    async def test_update_backfill_progress(self, session):
         """Test updating backfill progress."""
         migration_id = uuid.uuid4()
+        migration = ModelMigration(
+            id=migration_id,
+            old_model_name="bge-m3-v1",
+            new_model_name="bge-m3-v2",
+            old_collection="documents",
+            new_collection="documents_v2",
+            new_hf_model="BAAI/bge-m3-v2",
+            status=MigrationStatus.BACKFILLED,
+            backfill_processed=0,
+            backfill_total=0,
+            created_at=datetime.now(),
+            updated_at=datetime.now(),
+        )
+        session.get.return_value = migration
 
-        update_backfill_progress(session, migration_id, processed=50, total=100)
+        await update_backfill_progress(session, migration_id, processed=50, total=100)
 
-        # Verify update called
-        update_stmt = session.execute.call_args[0][0]
-        assert "backfill_processed" in str(update_stmt)
-        assert "backfill_total" in str(update_stmt)
+        assert migration.backfill_processed == 50
+        assert migration.backfill_total == 100
+        session.commit.assert_awaited_once()
 
     class TestQdrantService:
         """Test QdrantService multi-collection operations."""
@@ -562,12 +605,12 @@ class TestMigrationQueries:
     @pytest.mark.asyncio
     async def test_collection_exists(self, qdrant_service, qdrant_client):
         """Test collection existence check."""
-        qdrant_client.collection_exists = AsyncMock(return_value=True)
+        qdrant_client.get_collection = AsyncMock(return_value=MagicMock())
 
         result = await qdrant_service.collection_exists("test_collection")
 
         assert result is True
-        qdrant_client.collection_exists.assert_called_once_with("test_collection")
+        qdrant_client.get_collection.assert_called_once_with("test_collection")
 
     @pytest.mark.asyncio
     async def test_retrieve_points(self, qdrant_service, qdrant_client):
@@ -578,9 +621,9 @@ class TestMigrationQueries:
         # Mock response
         qdrant_client.retrieve.return_value = [
             PointStruct(
-                id=doc_id,
+                id=str(doc_id),
                 vector=[0.1, 0.2, 0.3],
-                payload={"test": "payload"}
+                payload={"test": "payload"},
             )
         ]
 
@@ -596,7 +639,7 @@ class TestMigrationQueries:
 
         call_args = qdrant_client.retrieve.call_args
         assert call_args[1]["collection_name"] == collection_name
-        assert call_args[1]["ids"] == [doc_id]
+        assert call_args[1]["ids"] == [str(doc_id)]
         assert call_args[1]["with_vector"] is True
         assert call_args[1]["with_payload"] is True
 

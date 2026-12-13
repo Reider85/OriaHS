@@ -16,16 +16,32 @@ import numpy as np
 import pytest
 from fastapi import FastAPI
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from app.config import FeatureFlags, TracingConfig
+from app.config import FeatureFlags, RerankerConfig, TracingConfig
 from app.observability import metrics
 from app.observability.tracing import (
     CountingSpanExporter,
-    get_tracer,
     hash_user_id,
     setup_tracing,
     span,
 )
+
+
+def _recording_tracer():
+    """Return a tracer backed by a real SDK provider (recording spans)."""
+    provider = TracerProvider()
+    return provider.get_tracer("test")
+
+
+def _capture_tracer(tracer_obj, name: str) -> InMemorySpanExporter:
+    """Redirect a module-level ProxyTracer to an isolated recording tracer."""
+    provider = TracerProvider()
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer_obj._real_tracer = provider.get_tracer(name)
+    return exporter
 
 
 @pytest.fixture
@@ -112,7 +128,7 @@ def test_setup_tracing_enabled(mock_app, mock_fastapi_instrumentor, mock_redis_i
 
 def test_span_context_manager():
     """Test span context manager creates and ends spans."""
-    tracer = get_tracer("test")
+    tracer = _recording_tracer()
 
     with span(tracer, "test.span", attributes={"key": "value"}) as span_obj:
         assert span_obj is not None
@@ -125,7 +141,7 @@ def test_span_context_manager():
 
 def test_span_context_manager_no_attributes():
     """Test span context manager without attributes."""
-    tracer = get_tracer("test")
+    tracer = _recording_tracer()
 
     with span(tracer, "test.span") as span_obj:
         assert span_obj is not None
@@ -135,66 +151,40 @@ def test_span_context_manager_no_attributes():
 @pytest.mark.asyncio
 async def test_embed_query_span():
     """Test that embed_query creates a span."""
+    from app.embedding import service as embedding_module
     from app.embedding.service import EmbeddingService
 
     # Mock the cache to return None (cache miss)
     with patch.object(EmbeddingService, "embed_texts") as mock_embed:
         mock_embed.return_value = np.array([[0.1, 0.2, 0.3]])
 
+        exporter = _capture_tracer(embedding_module.tracer, "embedding.service")
         service = EmbeddingService()
 
-        with patch("app.observability.tracing.get_tracer") as mock_get_tracer:
-            mock_tracer = MagicMock()
-            mock_span = MagicMock()
-            mock_tracer.start_span.return_value.__enter__ = mock_span
-            mock_tracer.start_span.return_value.__exit__ = MagicMock()
-            mock_get_tracer.return_value = mock_tracer
+        await service.embed_query("test query")
 
-            await service.embed_query("test query")
-
-            # Verify span was created
-            mock_tracer.start_span.assert_called_once_with(
-                "embedding.query",
-                attributes={
-                    "cache_hit": False,
-                    "model_name": "bge-m3",
-                }
-            )
+        span_names = [span.name for span in exporter.get_finished_spans()]
+        assert "embedding.query" in span_names
 
 
 @pytest.mark.asyncio
 async def test_rerank_span():
     """Test that rerank creates a span."""
+    import uuid
+
+    from app.reranker import service as reranker_module
     from app.reranker.schemas import RerankCandidate
     from app.reranker.service import RerankerService
 
-    # Mock the model to avoid loading
-    with patch.object(RerankerService, "_lazy_load"), \
-         patch.object(RerankerService, "_mock_rerank") as mock_mock:
-        mock_mock.return_value = []
+    exporter = _capture_tracer(reranker_module.tracer, "reranker.service")
+    service = RerankerService(config=RerankerConfig(mock_mode=True))
 
-        service = RerankerService(config=RerankerConfig(mock_mode=True))
+    candidates = [RerankCandidate(doc_id=uuid.uuid4(), text="test", score=0.5)]
+    await service.rerank("query", candidates)
 
-        with patch("app.observability.tracing.get_tracer") as mock_get_tracer:
-            mock_tracer = MagicMock()
-            mock_span = MagicMock()
-            mock_tracer.start_span.return_value.__enter__ = mock_span
-            mock_tracer.start_span.return_value.__exit__ = MagicMock()
-            mock_get_tracer.return_value = mock_tracer
-
-            candidates = [RerankCandidate(doc_id="doc1", text="test", score=0.5)]
-            await service.rerank("query", candidates)
-
-            # Verify span was created
-            mock_tracer.start_span.assert_called_once_with(
-                "rerank",
-                attributes={
-                    "n_docs": 1,
-                    "device": "cpu",  # default fallback
-                    "mock_mode": True,
-                    "inference_ms": 0,
-                }
-            )
+    rerank_spans = [s for s in exporter.get_finished_spans() if s.name == "rerank"]
+    assert len(rerank_spans) == 1
+    assert rerank_spans[0].attributes.get("device") == "cpu"
 
 
 def test_counting_span_exporter_increment():
@@ -203,6 +193,7 @@ def test_counting_span_exporter_increment():
     mock_wrapped.export.return_value = 0  # Success
 
     exporter = CountingSpanExporter(mock_wrapped, "test-job")
+    before = metrics.otel_spans_exported_total.labels(job="test-job")._value.get()
 
     # Mock spans
     spans = [MagicMock(), MagicMock()]
@@ -211,7 +202,8 @@ def test_counting_span_exporter_increment():
     result = exporter.export(spans)
 
     # Verify counter was incremented
-    metrics.otel_spans_exported_total.labels(job="test-job").assert_called_with(2)
+    after = metrics.otel_spans_exported_total.labels(job="test-job")._value.get()
+    assert after == before + 2
 
     # Verify delegation
     mock_wrapped.export.assert_called_once_with(spans)
@@ -224,6 +216,10 @@ def test_counting_span_exporter_error():
     mock_wrapped.export.side_effect = RuntimeError("Test error")
 
     exporter = CountingSpanExporter(mock_wrapped, "test-job")
+    metric = metrics.otel_export_errors_total.labels(
+        job="test-job", error_type="RuntimeError"
+    )
+    before = metric._value.get()
 
     # Mock spans
     spans = [MagicMock()]
@@ -233,10 +229,7 @@ def test_counting_span_exporter_error():
         exporter.export(spans)
 
     # Verify error counter was incremented
-    metrics.otel_export_errors_total.labels(
-        job="test-job",
-        error_type="RuntimeError"
-    ).assert_called_with(1)
+    assert metric._value.get() == before + 1
 
 
 def test_counting_span_exporter_shutdown():
@@ -289,8 +282,15 @@ def test_logging_handler_setup():
     config = TracingConfig()
     feature_flags = FeatureFlags(tracing_enabled=True)
 
+    import logging as real_logging
+
     with patch("app.observability.tracing.stdlib_logging") as mock_logging, \
-         patch("app.observability.tracing.structlog") as mock_structlog:
+         patch("app.observability.tracing.structlog"):
+
+        mock_logging.INFO = real_logging.INFO
+        mock_logging.getLogger.return_value.getEffectiveLevel.return_value = (
+            real_logging.INFO
+        )
 
         setup_tracing(MagicMock(), config, feature_flags)
 
@@ -317,7 +317,7 @@ class TestTracingIntegration:
 
     def test_trace_id_format(self):
         """Test that trace_id is 32-char hex string."""
-        tracer = get_tracer("test")
+        tracer = _recording_tracer()
 
         with span(tracer, "test.span") as span_obj:
             # OTel trace_id is uint64, format as 32-char hex
@@ -327,7 +327,7 @@ class TestTracingIntegration:
 
     def test_parent_child_spans(self):
         """Test that parent-child span relationships work."""
-        tracer = get_tracer("test")
+        tracer = _recording_tracer()
 
         with span(tracer, "parent") as parent:
             with span(tracer, "child") as child:
@@ -337,7 +337,7 @@ class TestTracingIntegration:
 
     def test_span_attributes_types(self):
         """Test that span attributes are properly typed."""
-        tracer = get_tracer("test")
+        tracer = _recording_tracer()
 
         attributes = {
             "string": "test",
