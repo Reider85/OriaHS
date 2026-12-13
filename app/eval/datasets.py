@@ -51,7 +51,7 @@ def load_dataset(path: str) -> list[EvalQuery]:
                 query = EvalQuery(**data)
                 queries.append(query)
             except (json.JSONDecodeError, ValueError) as e:
-                raise ValueError(f"Invalid JSON on line {line_num} in {path}: {e}")
+                raise ValueError(f"Invalid JSON on line {line_num} in {path}: {e}") from e
 
     return queries
 

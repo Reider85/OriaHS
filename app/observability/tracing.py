@@ -12,8 +12,9 @@ This module provides tracing setup and utilities:
 import hashlib
 import logging
 import logging as stdlib_logging
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, ContextManager
+from typing import Any
 
 import structlog
 from opentelemetry import trace
@@ -49,9 +50,11 @@ def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) 
         return
 
     # Configure resource
-    resource = Resource(attributes={
-        SERVICE_NAME: config.service_name,
-    })
+    resource = Resource(
+        attributes={
+            SERVICE_NAME: config.service_name,
+        }
+    )
 
     # Configure tracer provider with sampling
     provider = TracerProvider(
@@ -115,7 +118,7 @@ def get_tracer(name: str) -> Tracer:
 
 
 @contextmanager
-def span(tracer: Tracer, name: str, attributes: dict[str, Any] | None = None) -> ContextManager[Span]:
+def span(tracer: Tracer, name: str, attributes: dict[str, Any] | None = None) -> Iterator[Span]:
     """Create a span with automatic start/end.
 
     Parameters
@@ -158,7 +161,9 @@ def _setup_logging_handler() -> None:
     try:
         from opentelemetry.sdk._logs import LoggingHandler
     except ImportError:  # older SDK layouts
-        from opentelemetry.sdk.logging import LoggingHandler
+        from opentelemetry.sdk.logging import (
+            LoggingHandler,  # type: ignore[import-not-found, no-redef]
+        )
 
     # Create OTel logger
     otel_logger = stdlib_logging.getLogger("oriahs.structlog")
@@ -190,12 +195,13 @@ def _setup_logging_handler() -> None:
                 extra={
                     "otel.event.name": event_dict.get("event", ""),
                     "otel.event.attributes": {
-                        k: v for k, v in event_dict.items()
+                        k: v
+                        for k, v in event_dict.items()
                         if k not in ("event", "timestamp", "level", "logger")
                     },
                     **({"trace.id": span_context.trace_id} if span_context else {}),
                     **({"span.id": span_context.span_id} if span_context else {}),
-                }
+                },
             )
             event_dict["_otel_handled"] = True
 

@@ -76,6 +76,7 @@ async def qdrant_client(chaos_config: ChaosConfig) -> QdrantClient:
 async def session() -> AsyncSession:
     """Test database session."""
     from app.db.session import async_session_factory
+
     async with async_session_factory() as session:
         yield session
 
@@ -133,8 +134,7 @@ def mock_span_processor(metrics_report_dir: Path):
 
 @pytest.fixture(autouse=True)
 def setup_tracing_for_chaos(
-    chaos_config: ChaosConfig,
-    mock_span_processor: SimpleSpanProcessor
+    chaos_config: ChaosConfig, mock_span_processor: SimpleSpanProcessor
 ) -> Generator[None, None, None]:
     """Setup tracing for chaos tests with mock processor."""
     tracer_provider = TracerProvider()
@@ -142,6 +142,7 @@ def setup_tracing_for_chaos(
 
     # Override global tracer setup
     from app.observability.tracing import tracer
+
     original_provider = tracer.provider
     tracer.provider = tracer_provider
 

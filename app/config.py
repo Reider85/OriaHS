@@ -255,9 +255,7 @@ class MigrationConfig(BaseSettings):
 class SearchEventsConfig(BaseSettings):
     """Search events partitioning and S3 archive configuration."""
 
-    model_config = SettingsConfigDict(
-        env_prefix="SEARCH_EVENTS_", env_file=".env", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_prefix="SEARCH_EVENTS_", env_file=".env", extra="ignore")
 
     # S3/MinIO configuration for Parquet archive
     s3_endpoint_url: str = "http://minio:9000"

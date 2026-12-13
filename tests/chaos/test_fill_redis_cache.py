@@ -7,7 +7,9 @@ Tests system behavior when Redis cache is saturated.
 - Verifies trace capture of cache issues
 """
 
+import json
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,7 +35,7 @@ async def test_fill_redis_cache_degradation(
     # Get initial search result (with cache)
     response = await client.post("/search", json=mock_query)
     assert response.status_code == 200
-    initial_result = response.json()
+    response.json()
 
     # Fill Redis cache (simulated)
     # In real test, this would be done through Redis client
@@ -74,7 +76,7 @@ async def test_fill_redis_cache_degradation(
 
         # Check trace attributes
         assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
-        assert span.attributes.get("cache_filled") == True
+        assert span.attributes.get("cache_filled") is True
 
 
 @pytest.mark.chaos
@@ -94,7 +96,7 @@ async def test_fill_redis_cache_metrics(
     chaos_metrics("redis_cache_filled", int(cache_filled))
 
     # Perform multiple searches
-    for i in range(5):
+    for _ in range(5):
         response = await client.post("/search", json=mock_query)
         assert response.status_code == 200
 
@@ -103,10 +105,10 @@ async def test_fill_redis_cache_metrics(
     assert final_cache_errors >= initial_cache_errors
 
     # Check cache degradation metrics
-    degradation_labels = {
-        "reason": "cache_saturation"
-    }
-    chaos_metrics("cache_degradation_count", final_cache_errors - initial_cache_errors, degradation_labels)
+    degradation_labels = {"reason": "cache_saturation"}
+    chaos_metrics(
+        "cache_degradation_count", final_cache_errors - initial_cache_errors, degradation_labels
+    )
 
 
 @pytest.mark.chaos
@@ -154,6 +156,7 @@ async def test_fill_redis_cache_trace_validation(
     trace_validation_config: dict[str, Any],
     sample_documents,
     metrics_report_dir: Path,
+    chaos_metrics,
 ):
     """Validate OpenTelemetry traces during Redis cache saturation."""
     # Fill Redis cache (simulated)
@@ -178,7 +181,7 @@ async def test_fill_redis_cache_trace_validation(
 
         # Check cache-related spans
         if "cache" in trace_data["name"]:
-            assert trace_data["attributes"].get("cache_filled") == True
+            assert trace_data["attributes"].get("cache_filled") is True
             assert trace_data["status"] is not None  # Should reflect cache issues
 
 

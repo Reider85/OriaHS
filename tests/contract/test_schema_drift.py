@@ -43,10 +43,7 @@ class TestStaticSchemaDrift:
 
         # Create QdrantPayload (should not raise errors)
         payload = QdrantPayload.from_document(
-            doc,
-            embedding=[0.1] * 1024,
-            chunk_idx=0,
-            section_type="test"
+            doc, embedding=[0.1] * 1024, chunk_idx=0, section_type="test"
         )
 
         # Verify all Document fields are mapped to payload
@@ -78,10 +75,7 @@ class TestStaticSchemaDrift:
         # Should raise ValueError for deleted documents
         with pytest.raises(ValueError, match="deleted"):
             QdrantPayload.from_document(
-                doc,
-                embedding=[0.1] * 1024,
-                chunk_idx=0,
-                section_type="test"
+                doc, embedding=[0.1] * 1024, chunk_idx=0, section_type="test"
             )
 
     def test_qdrant_payload_chunk_metadata(self):
@@ -104,10 +98,7 @@ class TestStaticSchemaDrift:
         )
 
         payload = QdrantPayload.from_document(
-            doc,
-            embedding=[0.1] * 1024,
-            chunk_idx=42,
-            section_type="introduction"
+            doc, embedding=[0.1] * 1024, chunk_idx=42, section_type="introduction"
         )
 
         # Verify chunk-specific fields
@@ -136,7 +127,7 @@ class TestStaticSchemaDrift:
                 doc,
                 embedding=[0.1] * 512,  # Wrong dimension
                 chunk_idx=0,
-                section_type="test"
+                section_type="test",
             )
 
 
@@ -169,15 +160,18 @@ class TestSlowRoundtrip:
         await indexing_service.create(session, index_request)
 
         # Force next_retry_at to now() to ensure it can be claimed
-        await session.execute(text("""
+        await session.execute(
+            text("""
             UPDATE search_outbox
             SET next_retry_at = now(), status = 'pending'
             WHERE status IN ('pending', 'failed')
-        """))
+        """)
+        )
         await session.commit()
 
         # Check what's in outbox
         from app.db.queries.outbox import count_pending, has_pending
+
         pending_count = await count_pending(session)
         has_pending_flag = await has_pending(session)
         print(f"Outbox status: pending={pending_count}, has_pending={has_pending_flag}")
@@ -193,7 +187,9 @@ class TestSlowRoundtrip:
         from app.search.qdrant_payload import QdrantPayload
 
         # Get the document
-        doc = await get_by_tenant_external_ref(session, index_request.tenant_id, index_request.external_ref)
+        doc = await get_by_tenant_external_ref(
+            session, index_request.tenant_id, index_request.external_ref
+        )
         assert doc is not None
 
         # Create QdrantPayload manually
@@ -208,7 +204,7 @@ class TestSlowRoundtrip:
             created_at=doc.created_at,
             content_hash=doc.content_hash,
             chunk_idx=0,
-            section_type=None
+            section_type=None,
         )
 
         # Upsert directly to Qdrant
@@ -216,7 +212,7 @@ class TestSlowRoundtrip:
         await qdrant_service.upsert_point(
             doc_id=doc.id,
             vector=[0.1] * 1024,  # Mock embedding
-            payload=payload.model_dump(mode="json")
+            payload=payload.model_dump(mode="json"),
         )
 
         # Verify Qdrant has the point
@@ -256,7 +252,9 @@ class TestSlowRoundtrip:
             print(f"Error listing all points: {e}")
 
         # For now, just verify that we can create the payload schema
-        doc = await get_by_tenant_external_ref(session, index_request.tenant_id, index_request.external_ref)
+        doc = await get_by_tenant_external_ref(
+            session, index_request.tenant_id, index_request.external_ref
+        )
         assert doc is not None
 
         # Test that we can create QdrantPayload from document
@@ -271,7 +269,7 @@ class TestSlowRoundtrip:
             created_at=doc.created_at,
             content_hash=doc.content_hash,
             chunk_idx=0,
-            section_type=None
+            section_type=None,
         )
 
         # This demonstrates the schema mapping works

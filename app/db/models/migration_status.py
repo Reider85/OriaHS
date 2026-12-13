@@ -3,7 +3,7 @@
 from enum import Enum
 
 
-class MigrationStatus(str, Enum):
+class MigrationStatus(str, Enum):  # noqa: UP042
     """Migration lifecycle states."""
 
     INIT = "init"
@@ -15,7 +15,7 @@ class MigrationStatus(str, Enum):
     CLEANED = "cleaned"
 
 
-class MigrationPhase(str, Enum):
+class MigrationPhase(str, Enum):  # noqa: UP042
     """Migration phases for CLI and orchestration."""
 
     INIT = "init"

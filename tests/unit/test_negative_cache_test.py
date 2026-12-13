@@ -58,9 +58,9 @@ class TestNegativeCacheRoundtrip:
         """Hit returns True and increments hit counter."""
         metrics.reset_negative_cache_stats()
         cache._redis.get = AsyncMock(return_value=b"null")
-    
+
         result = await cache.get_negative_cache("test", "model")
-    
+
         assert result is True
         cache._redis.get.assert_called_once_with("neg:model:" + text_sha256("test"))
         assert metrics.negative_cache_hits_total._value._value == 1
@@ -141,7 +141,7 @@ class TestNegativeCacheWithFlag:
     @pytest.mark.asyncio
     async def test_get_negative_cache_disabled_flag(self):
         """get_negative_cache returns False when flag is disabled."""
-        with patch.object(settings.feature_flags, 'negative_cache_enabled', False):
+        with patch.object(settings.feature_flags, "negative_cache_enabled", False):
             fake_redis = MagicMock(spec=aioredis.Redis)
             cache = EmbeddingCache(fake_redis)
 
@@ -154,7 +154,7 @@ class TestNegativeCacheWithFlag:
     async def test_set_negative_cache_disabled_flag(self):
         """set_negative_cache does nothing when flag is disabled."""
         metrics.reset_negative_cache_stats()
-        with patch.object(settings.feature_flags, 'negative_cache_enabled', False):
+        with patch.object(settings.feature_flags, "negative_cache_enabled", False):
             fake_redis = AsyncMock(spec=aioredis.Redis)
             cache = EmbeddingCache(fake_redis)
 
@@ -184,8 +184,10 @@ class TestComputeWithCacheNegative:
     @pytest.fixture
     def mock_compute_fn(self):
         """Mock compute function that returns vectors."""
+
         async def compute(texts):
             return np.array([[1.0, 2.0, 3.0] for _ in texts], dtype=np.float32)
+
         return compute
 
     @pytest.mark.asyncio
@@ -198,9 +200,7 @@ class TestComputeWithCacheNegative:
         cache.mget_by_content_hash = AsyncMock(return_value=[None, None])
         cache._mget_negative_cache = AsyncMock(return_value=[False, True])
 
-        result = await cache.compute_with_cache(
-            ["good", "bad"], "model", mock_compute_fn
-        )
+        result = await cache.compute_with_cache(["good", "bad"], "model", mock_compute_fn)
 
         # Should return only the "good" vector
         assert len(result) == 1
@@ -212,6 +212,7 @@ class TestComputeWithCacheNegative:
     @pytest.mark.asyncio
     async def test_exception_sets_negative_cache(self, cache, mock_compute_fn):
         """Exception during computation sets negative cache for failed items."""
+
         # Mock compute function to raise exception
         async def failing_compute(texts):
             raise ValueError("Model failed")
@@ -233,6 +234,7 @@ class TestComputeWithCacheNegative:
     @pytest.mark.asyncio
     async def test_empty_array_sets_negative_cache(self, cache, mock_compute_fn):
         """Empty array from compute_fn sets negative cache."""
+
         # Mock compute function to return empty array
         async def empty_compute(texts):
             return np.array([], dtype=np.float32)
@@ -254,6 +256,7 @@ class TestComputeWithCacheNegative:
     @pytest.mark.asyncio
     async def test_nan_vector_sets_negative_cache(self, cache, mock_compute_fn):
         """NaN vector sets negative cache for that text only."""
+
         # Mock compute function to return one valid and one NaN vector
         async def mixed_compute(texts):
             vectors = [
@@ -266,9 +269,7 @@ class TestComputeWithCacheNegative:
         cache.mget_by_content_hash = AsyncMock(return_value=[None, None])
         cache._mget_negative_cache = AsyncMock(return_value=[False, False])
 
-        result = await cache.compute_with_cache(
-            ["good", "bad"], "model", mixed_compute
-        )
+        result = await cache.compute_with_cache(["good", "bad"], "model", mixed_compute)
 
         # Should return only the valid vector
         assert len(result) == 1
@@ -290,9 +291,7 @@ class TestComputeWithCacheNegative:
         cache._mget_negative_cache = AsyncMock(return_value=[True])
         cache._set_negative_cache_many = AsyncMock()
 
-        result = await cache.compute_with_cache(
-            ["bad"], "model", mock_compute_fn
-        )
+        result = await cache.compute_with_cache(["bad"], "model", mock_compute_fn)
 
         # Should return empty list (negative hit)
         assert len(result) == 0
@@ -304,16 +303,14 @@ class TestComputeWithCacheNegative:
     @pytest.mark.asyncio
     async def test_flag_off_disables_negative_cache(self, cache, mock_compute_fn):
         """When flag is off, negative cache is not checked or set."""
-        with patch.object(settings.feature_flags, 'negative_cache_enabled', False):
+        with patch.object(settings.feature_flags, "negative_cache_enabled", False):
             # Mock positive cache miss
             cache.mget_by_content_hash = AsyncMock(return_value=[None])
             cache._mget_negative_cache = AsyncMock()
             cache._set_negative_cache_many = AsyncMock()
             cache.set_negative_cache = AsyncMock()
 
-            result = await cache.compute_with_cache(
-                ["test"], "model", mock_compute_fn
-            )
+            result = await cache.compute_with_cache(["test"], "model", mock_compute_fn)
 
             # Should compute normally
             assert len(result) == 1
@@ -340,19 +337,13 @@ class TestEmbedQueryNegativeCache:
         mock_cache.set_query_embedding = AsyncMock()
 
         service = mocker.MagicMock(spec=EmbeddingService)
-        service.embed_query = EmbeddingService.embed_query.__get__(
-            service, EmbeddingService
-        )
+        service.embed_query = EmbeddingService.embed_query.__get__(service, EmbeddingService)
         service._cache = mock_cache
         service._config = mocker.MagicMock()
         service._config.model_name = "bge-m3"
         service._config.max_length = 512
-        service.embed_texts = AsyncMock(
-            return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32)
-        )
-        service._encode = AsyncMock(
-            return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32)
-        )
+        service.embed_texts = AsyncMock(return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32))
+        service._encode = AsyncMock(return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32))
 
         return service
 
@@ -428,7 +419,7 @@ class TestNegativeCacheMetrics:
         metrics.record_negative_cache_event(hit=False)  # miss
 
         assert metrics.negative_cache_hits_total._value._value == 2
-        assert metrics.negative_cache_hit_rate._value._value == 2/3
+        assert metrics.negative_cache_hit_rate._value._value == 2 / 3
 
     @pytest.mark.asyncio
     async def test_miss_metrics(self):
@@ -439,7 +430,7 @@ class TestNegativeCacheMetrics:
         metrics.record_negative_cache_event(hit=True)  # hit
 
         assert metrics.negative_cache_hits_total._value._value == 1
-        assert metrics.negative_cache_hit_rate._value._value == 1/3
+        assert metrics.negative_cache_hit_rate._value._value == 1 / 3
 
     @pytest.mark.asyncio
     async def test_zero_hit_rate(self):
@@ -453,8 +444,8 @@ class TestNegativeCacheMetrics:
     @pytest.mark.asyncio
     async def test_metrics_exposed(self):
         """All negative cache metrics are exposed in generate_latest."""
-        from prometheus_client.parser import text_string_to_metric_families
         from prometheus_client import generate_latest
+        from prometheus_client.parser import text_string_to_metric_families
 
         # Record some events
         metrics.record_negative_cache_event(hit=True)
@@ -493,9 +484,7 @@ class TestNegativeCacheIntegration:
         cache.mget_by_content_hash = AsyncMock(return_value=[None])
 
         # Mock compute function (called only once)
-        mock_compute = AsyncMock(
-            return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32)
-        )
+        mock_compute = AsyncMock(return_value=np.array([[1.0, 2.0, 3.0]], dtype=np.float32))
 
         # Mock negative cache: first request misses, all later ones hit
         call_count = 0

@@ -552,9 +552,7 @@ class TestRerankIntegration:
 
         mock_personalization = AsyncMock()
         mock_personalization.get_profile_info = AsyncMock(return_value=mock_profile_info)
-        mock_personalization.personalize_scores = AsyncMock(
-            return_value=[(d1, 0.85), (d2, 0.75)]
-        )
+        mock_personalization.personalize_scores = AsyncMock(return_value=[(d1, 0.85), (d2, 0.75)])
 
         # Create orchestrator with mock personalization service
         orchestrator._personalization = mock_personalization
@@ -630,7 +628,9 @@ class TestRerankIntegration:
 
         # Verify personalization service was called with None context
         mock_personalization.get_profile_info.assert_called_once_with(
-            req.user_id, req.tenant_id, None  # context ignored
+            req.user_id,
+            req.tenant_id,
+            None,  # context ignored
         )
 
         # Verify response uses default context key

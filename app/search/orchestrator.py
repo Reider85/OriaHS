@@ -355,17 +355,17 @@ class SearchOrchestrator:
             and self._flags.personalization_enabled
             and self._personalization is not None
         ):
-            with span(tracer, "personalize", attributes={
-                "cold_start": lambda: profile_info.vector is None,
-                "profile_version": lambda: profile_info.profile_version,
-                "context_profile_key": lambda: profile_info.context_key,
-            }):
+            with span(
+                tracer,
+                "personalize",
+                attributes={
+                    "cold_start": lambda: profile_info.vector is None,
+                    "profile_version": lambda: profile_info.profile_version,
+                    "context_profile_key": lambda: profile_info.context_key,
+                },
+            ):
                 # Determine context (None if context personalization disabled)
-                context = (
-                    req.context
-                    if self._flags.context_personalization_enabled
-                    else None
-                )
+                context = req.context if self._flags.context_personalization_enabled else None
 
                 # Get profile info (contextual with fallback to default)
                 profile_info = await self._personalization.get_profile_info(
@@ -395,7 +395,9 @@ class SearchOrchestrator:
                         embedded_vectors = await self._emb_svc.embed_texts(personalized_docs)
                     except EmbeddingSkippedError:
                         # Personalization embedding was skipped due to negative cache or partial results
-                        logger.warning("Personalization embedding skipped due to negative cache or invalid results")
+                        logger.warning(
+                            "Personalization embedding skipped due to negative cache or invalid results"
+                        )
                     else:
                         # Map embeddings back to doc_ids
                         for i, doc_id in enumerate(personalized_ids):
@@ -404,7 +406,11 @@ class SearchOrchestrator:
 
                         # Apply personalization scoring (with optional profile override)
                         fused = await self._personalization.personalize_scores(
-                            fused, req.user_id, req.tenant_id, doc_vectors, profile_vector=profile_info.vector
+                            fused,
+                            req.user_id,
+                            req.tenant_id,
+                            doc_vectors,
+                            profile_vector=profile_info.vector,
                         )
 
                     # Prepare debug info
@@ -441,9 +447,7 @@ class SearchOrchestrator:
             ).inc()
 
             # Embed any document that is still missing a vector (diversify-only path).
-            missing_ids = [
-                doc_id for doc_id, _, _, _ in ranked if doc_id not in doc_vectors
-            ]
+            missing_ids = [doc_id for doc_id, _, _, _ in ranked if doc_id not in doc_vectors]
             if missing_ids:
                 limit = min(len(missing_ids), req.top_k * 2)
                 texts_to_embed: list[str] = []
@@ -459,7 +463,9 @@ class SearchOrchestrator:
                         vectors = await self._emb_svc.embed_texts(texts_to_embed)
                     except EmbeddingSkippedError:
                         # Diversify embedding was skipped due to negative cache or partial results
-                        logger.warning("Diversify embedding skipped due to negative cache or invalid results")
+                        logger.warning(
+                            "Diversify embedding skipped due to negative cache or invalid results"
+                        )
                     else:
                         for i, doc_id in enumerate(embedded_ids):
                             if i < len(vectors):
@@ -529,17 +535,26 @@ class SearchOrchestrator:
             }
 
         hits = self._build_hits(
-            req, ranked, meta, rerank_applied, outcome.rerank_degraded,
-            diversified_debug, adaptive_k_debug,
+            req,
+            ranked,
+            meta,
+            rerank_applied,
+            outcome.rerank_degraded,
+            diversified_debug,
+            adaptive_k_debug,
         )
 
         # Compute facets on the top-K results if requested
         facets = {}
         if req.facets and ranked:
-            with span(tracer, "pg.facets", attributes={
-                "n_fields": lambda: len(req.facets),
-                "top_n": lambda: req.facet_top_n,
-            }):
+            with span(
+                tracer,
+                "pg.facets",
+                attributes={
+                    "n_fields": lambda: len(req.facets),
+                    "top_n": lambda: req.facet_top_n,
+                },
+            ):
                 doc_ids = [doc_id for doc_id, _, _, _ in ranked[: req.top_k]]
                 try:
                     facets = await compute_facets(
@@ -1257,10 +1272,7 @@ class SearchOrchestrator:
         )
 
     async def _shadow_background(
-        self,
-        req: SearchRequest,
-        response: SearchResponse,
-        experiment_id: str
+        self, req: SearchRequest, response: SearchResponse, experiment_id: str
     ) -> None:
         """Background task for shadow traffic execution and logging.
 

@@ -4,7 +4,6 @@ Provides fixtures for schema drift contract tests: PostgreSQL + Qdrant
 containers, seeding, and test-specific stubs.
 """
 
-
 import pytest
 
 from app.db.models import Base
@@ -45,7 +44,8 @@ async def engine(contract_pg: str):
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
         # Create only required tables (avoid model_migrations with uuid4())
-        await conn.execute(text("""
+        await conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS documents (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 tenant_id UUID NOT NULL,
@@ -63,9 +63,11 @@ async def engine(contract_pg: str):
                 deleted_at TIMESTAMP WITH TIME ZONE,
                 tsv TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(content, ''))) STORED
             )
-        """))
+        """)
+        )
 
-        await conn.execute(text("""
+        await conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS embedding_models (
                 name TEXT PRIMARY KEY,
                 dimension INTEGER NOT NULL,
@@ -74,19 +76,23 @@ async def engine(contract_pg: str):
                 is_active BOOLEAN DEFAULT true,
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
             )
-        """))
+        """)
+        )
 
         # Insert default model
-        await conn.execute(text("""
+        await conn.execute(
+            text("""
             INSERT INTO embedding_models (name, dimension, description, is_default, is_active)
             VALUES ('bge-m3', 1024, 'BGE-M3 embedding model', true, true)
             ON CONFLICT (name) DO UPDATE SET
                 is_default = true,
                 is_active = true
-        """))
+        """)
+        )
 
         # Create search outbox table
-        await conn.execute(text("""
+        await conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS search_outbox (
                 id BIGSERIAL PRIMARY KEY,
                 document_id UUID NOT NULL,
@@ -99,16 +105,19 @@ async def engine(contract_pg: str):
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT now()
             )
-        """))
+        """)
+        )
 
-        await conn.execute(text("""
+        await conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS embedding_models (
                 name TEXT PRIMARY KEY,
                 dimension INTEGER NOT NULL,
                 description TEXT,
                 is_default BOOLEAN DEFAULT false
             )
-        """))
+        """)
+        )
 
         # Seed default embedding model (required by IndexRequest)
         await conn.execute(

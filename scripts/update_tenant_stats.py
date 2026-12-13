@@ -50,9 +50,7 @@ async def main() -> int:
             for row in rows:
                 tenant_id: UUID = row.tenant_id
                 count: int = int(row.cnt)
-                await tenant_stats_queries.update_doc_count(
-                    session, tenant_id, count
-                )
+                await tenant_stats_queries.update_doc_count(session, tenant_id, count)
                 logger.debug(
                     "Updated doc_count",
                     extra={"tenant_id": str(tenant_id), "doc_count": count},

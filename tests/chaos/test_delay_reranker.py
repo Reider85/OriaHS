@@ -8,7 +8,9 @@ Tests system behavior when reranker becomes slow/unavailable.
 """
 
 import asyncio
+import json
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -38,7 +40,7 @@ async def test_delay_reranker_circuit_breaker(
     # Perform search with normal reranker
     response = await client.post("/search", json=mock_query)
     assert response.status_code == 200
-    normal_result = response.json()
+    response.json()
 
     # Simulate reranner delay (mock implementation)
     # In real test, this would be done through test doubles
@@ -50,7 +52,7 @@ async def test_delay_reranker_circuit_breaker(
     delayed_end = time.time()
 
     assert response.status_code == 200
-    delayed_result = response.json()
+    response.json()
 
     # Should complete despite reranker delay
     assert check_slo(), "Search exceeded SLO with reranker delay"
@@ -86,7 +88,6 @@ async def test_delay_reranker_degradation_flag(
 ):
     """Test reranker degradation flag in response."""
     # Configure significant delay to trigger degradation
-    delay_ms = reranker_delay_config["mock_delay_ms"] * 2  # Double delay
 
     # Perform search with delayed reranker
     response = await client.post("/search", json=mock_query)
@@ -96,7 +97,7 @@ async def test_delay_reranker_degradation_flag(
 
     # Check degradation flag in response
     if "debug" in result and result["debug"]:
-        assert result["debug"].get("rerank_degraded") == True
+        assert result["debug"].get("rerank_degraded") is True
         assert "rerank_timeout" in result["debug"].get("errors", [])
 
     # Record degradation metrics
@@ -193,7 +194,7 @@ async def test_delay_reranker_circuit_breaker_recovery(
     delay_ms = reranker_delay_config["mock_delay_ms"]
 
     # Perform multiple searches with delay
-    for i in range(3):
+    for _ in range(3):
         await asyncio.sleep(delay_ms / 1000)
         response = await client.post("/search", json=mock_query)
         assert response.status_code == 200

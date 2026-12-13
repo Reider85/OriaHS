@@ -75,9 +75,7 @@ async def update_doc_count(session: AsyncSession, tenant_id: UUID, count: int) -
     )
 
 
-async def update_avg_query_len(
-    session: AsyncSession, tenant_id: UUID, query_len: int
-) -> None:
+async def update_avg_query_len(session: AsyncSession, tenant_id: UUID, query_len: int) -> None:
     """Atomically update the running average query length and search counter.
 
     Single-statement upsert implementing the running average

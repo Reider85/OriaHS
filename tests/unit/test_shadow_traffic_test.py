@@ -28,12 +28,15 @@ class TestShadowTrafficConfig:
 
     def test_env_override(self):
         """Test environment variable override."""
-        with patch.dict("os.environ", {
-            "SHADOW_EXPERIMENT_ID": "shadow-exp-123",
-            "SHADOW_SAMPLE_RATE": "0.1",
-            "SHADOW_ENABLED": "true",
-            "SHADOW_STRATEGIES": '["weighted+rerank"]',
-        }):
+        with patch.dict(
+            "os.environ",
+            {
+                "SHADOW_EXPERIMENT_ID": "shadow-exp-123",
+                "SHADOW_SAMPLE_RATE": "0.1",
+                "SHADOW_ENABLED": "true",
+                "SHADOW_STRATEGIES": '["weighted+rerank"]',
+            },
+        ):
             config = ShadowTrafficConfig()
             assert config.experiment_id == "shadow-exp-123"
             assert config.sample_rate == 0.1
@@ -172,11 +175,13 @@ class TestShadowTrafficExecution:
             user_id="12345678-1234-1234-1234-123456789def",
         )
 
-# Mock orchestrator and forked instances
+        # Mock orchestrator and forked instances
         mock_orchestrator = MagicMock()
         mock_control_orchestrator = AsyncMock()
         mock_treatment_orchestrator = AsyncMock()
-        mock_orchestrator.fork = MagicMock(side_effect=[mock_control_orchestrator, mock_treatment_orchestrator])
+        mock_orchestrator.fork = MagicMock(
+            side_effect=[mock_control_orchestrator, mock_treatment_orchestrator]
+        )
 
         # Mock search responses
         control_response = SearchResponse(
@@ -237,31 +242,54 @@ class TestShadowTrafficExecution:
             user_id="12345678-1234-1234-1234-123456789def",
         )
 
-# Mock orchestrator and forked instances
+        # Mock orchestrator and forked instances
         mock_orchestrator = MagicMock()
         mock_control_orchestrator = AsyncMock()
         mock_treatment1_orchestrator = AsyncMock()
         mock_treatment2_orchestrator = AsyncMock()
-        mock_orchestrator.fork = MagicMock(side_effect=[
-            mock_control_orchestrator,
-            mock_treatment1_orchestrator,
-            mock_treatment2_orchestrator,
-        ])
+        mock_orchestrator.fork = MagicMock(
+            side_effect=[
+                mock_control_orchestrator,
+                mock_treatment1_orchestrator,
+                mock_treatment2_orchestrator,
+            ]
+        )
 
         # Mock responses
         control_response = SearchResponse(
-            hits=[], facets={}, total_lexical=10, total_vector=5, latency_ms=100,
-            degraded=False, partial=False, personalization=None, variant="control"
+            hits=[],
+            facets={},
+            total_lexical=10,
+            total_vector=5,
+            latency_ms=100,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="control",
         )
 
         treatment1_response = SearchResponse(
-            hits=[], facets={}, total_lexical=8, total_vector=7, latency_ms=120,
-            degraded=False, partial=False, personalization=None, variant="treatment_1"
+            hits=[],
+            facets={},
+            total_lexical=8,
+            total_vector=7,
+            latency_ms=120,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="treatment_1",
         )
 
         treatment2_response = SearchResponse(
-            hits=[], facets={}, total_lexical=9, total_vector=6, latency_ms=110,
-            degraded=False, partial=False, personalization=None, variant="treatment_2"
+            hits=[],
+            facets={},
+            total_lexical=9,
+            total_vector=6,
+            latency_ms=110,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="treatment_2",
         )
 
         mock_control_orchestrator.search.return_value = control_response
@@ -279,30 +307,51 @@ class TestShadowTrafficExecution:
     @patch("app.search.orchestrator.SearchOrchestrator.fork")
     async def test_run_shadow_timeout(self, mock_fork):
         """Test shadow traffic execution with treatment timeout."""
+
         # Mock a long-running treatment
         async def slow_search(*args, **kwargs):
             await asyncio.sleep(0.1)  # Simulate timeout
             return SearchResponse(
-                hits=[], facets={}, total_lexical=5, total_vector=5, latency_ms=1000,
-                degraded=False, partial=False, personalization=None, variant="treatment"
+                hits=[],
+                facets={},
+                total_lexical=5,
+                total_vector=5,
+                latency_ms=1000,
+                degraded=False,
+                partial=False,
+                personalization=None,
+                variant="treatment",
             )
 
         # Mock orchestrator and forked instances
         mock_orchestrator = MagicMock()
         mock_control_orchestrator = AsyncMock()
         mock_treatment_orchestrator = AsyncMock()
-        mock_orchestrator.fork = MagicMock(side_effect=[mock_control_orchestrator, mock_treatment_orchestrator])
+        mock_orchestrator.fork = MagicMock(
+            side_effect=[mock_control_orchestrator, mock_treatment_orchestrator]
+        )
         mock_control_orchestrator.search.return_value = SearchResponse(
-            hits=[], facets={}, total_lexical=10, total_vector=5, latency_ms=100,
-            degraded=False, partial=False, personalization=None, variant="control"
+            hits=[],
+            facets={},
+            total_lexical=10,
+            total_vector=5,
+            latency_ms=100,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="control",
         )
         mock_treatment_orchestrator.search.side_effect = slow_search
 
         # Mock asyncio.wait_for to raise timeout
         with patch("asyncio.wait_for", side_effect=TimeoutError("timeout")):
             result = await self.service.run_shadow(
-                SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def"),
-                mock_orchestrator
+                SearchRequest(
+                    query="test",
+                    tenant_id="12345678-1234-1234-1234-123456789abc",
+                    user_id="12345678-1234-1234-1234-123456789def",
+                ),
+                mock_orchestrator,
             )
 
         # Verify control response is present, treatment is not
@@ -312,7 +361,7 @@ class TestShadowTrafficExecution:
     @patch("app.search.orchestrator.SearchOrchestrator.fork")
     async def test_run_shadow_control_failure(self, mock_fork):
         """Test shadow traffic execution with control search failure."""
-# Mock orchestrator and forked instances
+        # Mock orchestrator and forked instances
         mock_orchestrator = MagicMock()
         mock_control_orchestrator = AsyncMock()
         mock_orchestrator.fork = MagicMock(return_value=mock_control_orchestrator)
@@ -321,8 +370,12 @@ class TestShadowTrafficExecution:
         # Should raise ShadowControlError
         with pytest.raises(ShadowControlError):
             await self.service.run_shadow(
-                SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def"),
-                mock_orchestrator
+                SearchRequest(
+                    query="test",
+                    tenant_id="12345678-1234-1234-1234-123456789abc",
+                    user_id="12345678-1234-1234-1234-123456789def",
+                ),
+                mock_orchestrator,
             )
 
     @patch("app.search.orchestrator.SearchOrchestrator.fork")
@@ -337,8 +390,12 @@ class TestShadowTrafficExecution:
         # Should raise ValueError for invalid strategy
         with pytest.raises(ValueError, match="Invalid strategy"):
             await self.service.run_shadow(
-                SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def"),
-                mock_orchestrator
+                SearchRequest(
+                    query="test",
+                    tenant_id="12345678-1234-1234-1234-123456789abc",
+                    user_id="12345678-1234-1234-1234-123456789def",
+                ),
+                mock_orchestrator,
             )
 
 
@@ -359,7 +416,9 @@ class TestShadowLogging:
     @patch("app.services.shadow_traffic.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
-    async def test_log_shadow_success(self, mock_get_settings, mock_session_factory, mock_queries_class):
+    async def test_log_shadow_success(
+        self, mock_get_settings, mock_session_factory, mock_queries_class
+    ):
         """Test successful shadow traffic logging."""
         # Mock settings
         mock_settings = AsyncMock()
@@ -369,9 +428,7 @@ class TestShadowLogging:
         # Mock queries and session
         mock_queries = AsyncMock()
         mock_session = AsyncMock()
-        mock_session_factory.return_value.__aenter__ = AsyncMock(
-            return_value=mock_session
-        )
+        mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
         mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
 
         # Mock SearchEventQueries constructor to return our mock
@@ -382,16 +439,32 @@ class TestShadowLogging:
         mock_queries.insert_search_event = AsyncMock()
 
         # Mock shadow result
-        request = SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def")
+        request = SearchRequest(
+            query="test",
+            tenant_id="12345678-1234-1234-1234-123456789abc",
+            user_id="12345678-1234-1234-1234-123456789def",
+        )
         control_response = SearchResponse(
-            hits=[], facets={}, total_lexical=2, total_vector=0,
-            latency_ms=100, degraded=False, partial=False, personalization=None,
-            variant="control"
+            hits=[],
+            facets={},
+            total_lexical=2,
+            total_vector=0,
+            latency_ms=100,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="control",
         )
         treatment_response = SearchResponse(
-            hits=[], facets={}, total_lexical=0, total_vector=2,
-            latency_ms=120, degraded=False, partial=False, personalization=None,
-            variant="treatment"
+            hits=[],
+            facets={},
+            total_lexical=0,
+            total_vector=2,
+            latency_ms=120,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="treatment",
         )
 
         shadow_result = ShadowResult(
@@ -427,7 +500,9 @@ class TestShadowLogging:
     @patch("app.services.shadow_traffic.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
-    async def test_log_shadow_multi_strategy(self, mock_get_settings, mock_session_factory, mock_queries_class):
+    async def test_log_shadow_multi_strategy(
+        self, mock_get_settings, mock_session_factory, mock_queries_class
+    ):
         """Test shadow traffic logging with multiple treatment strategies."""
         self.config.strategies = ["weighted", "rrf"]
         service = ShadowTrafficService(self.config, self.feature_flags)
@@ -440,9 +515,7 @@ class TestShadowLogging:
         # Mock queries
         mock_queries = AsyncMock()
         mock_session = AsyncMock()
-        mock_session_factory.return_value.__aenter__ = AsyncMock(
-            return_value=mock_session
-        )
+        mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
         mock_session_factory.return_value.__aexit__ = AsyncMock(return_value=False)
 
         # Mock SearchEventQueries constructor to return our mock
@@ -453,21 +526,51 @@ class TestShadowLogging:
         mock_queries.insert_search_event = AsyncMock()
 
         # Mock shadow result with multiple treatments
-        request = SearchRequest(query="test", tenant_id="12345678-1234-1234-1234-123456789abc", user_id="12345678-1234-1234-1234-123456789def")
+        request = SearchRequest(
+            query="test",
+            tenant_id="12345678-1234-1234-1234-123456789abc",
+            user_id="12345678-1234-1234-1234-123456789def",
+        )
         control_response = SearchResponse(
-            hits=[], facets={}, total_lexical=1, total_vector=0,
-            latency_ms=100, degraded=False, partial=False, personalization=None,
-            variant="control"
+            hits=[],
+            facets={},
+            total_lexical=1,
+            total_vector=0,
+            latency_ms=100,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="control",
         )
         treatment1_response = SearchResponse(
-            hits=[], facets={}, total_lexical=0, total_vector=1,
-            latency_ms=110, degraded=False, partial=False, personalization=None,
-            variant="treatment_1"
+            hits=[],
+            facets={},
+            total_lexical=0,
+            total_vector=1,
+            latency_ms=110,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="treatment_1",
         )
         treatment2_response = SearchResponse(
-            hits=[{"doc_id": "12345678-1234-1234-1234-123456789abc", "score": 0.8, "title": "Doc 3", "snippet": "Snippet 3", "attributes": {}}], facets={}, total_lexical=0, total_vector=1,
-            latency_ms=120, degraded=False, partial=False, personalization=None,
-            variant="treatment_2"
+            hits=[
+                {
+                    "doc_id": "12345678-1234-1234-1234-123456789abc",
+                    "score": 0.8,
+                    "title": "Doc 3",
+                    "snippet": "Snippet 3",
+                    "attributes": {},
+                }
+            ],
+            facets={},
+            total_lexical=0,
+            total_vector=1,
+            latency_ms=120,
+            degraded=False,
+            partial=False,
+            personalization=None,
+            variant="treatment_2",
         )
 
         shadow_result = ShadowResult(

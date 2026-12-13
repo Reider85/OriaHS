@@ -10,6 +10,10 @@ Naming convention: ``_total`` suffix for counters, ``_bucket``/``_sum``/``_count
 for histograms.  Grafana dashboards (P-16) reference these exact names.
 """
 
+from collections.abc import Sequence
+
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from prometheus_client import Counter, Gauge, Histogram
 
 # ---------------------------------------------------------------------------
@@ -107,18 +111,18 @@ negative_cache_hit_rate = Gauge(
 
 def record_negative_cache_event(hit: bool) -> None:
     """Record negative cache lookup event (hit or miss).
-    
+
     Updates the hit rate gauge accordingly.
     """
     global _negative_cache_hits, _negative_cache_misses
-    
+
     if hit:
         _negative_cache_hits += 1
         negative_cache_hits_total.inc()
     else:
         _negative_cache_misses += 1
         negative_cache_misses_total.inc()
-    
+
     total = _negative_cache_hits + _negative_cache_misses
     if total > 0:
         rate = _negative_cache_hits / total
@@ -136,6 +140,7 @@ def reset_negative_cache_stats() -> None:
     negative_cache_hits_total._value.set(0)
     negative_cache_misses_total._value.set(0)
     negative_cache_sets_total._value.set(0)
+
 
 # ---------------------------------------------------------------------------
 # OpenTelemetry tracing metrics — incremented by CountingSpanExporter
@@ -537,12 +542,11 @@ __all__ = [
 # ---------------------------------------------------------------------------
 # Custom OTel Span Exporter with Prometheus metrics
 # ---------------------------------------------------------------------------
-from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
 
 class CountingSpanExporter(SpanExporter):
     """OTel SpanExporter that wraps another exporter and increments Prometheus counters.
-    
+
     This exporter tracks successful exports and errors in Prometheus metrics
     while delegating actual export to the wrapped exporter (e.g., OTLPExporter).
     """
@@ -551,7 +555,7 @@ class CountingSpanExporter(SpanExporter):
         self.wrapped_exporter = wrapped_exporter
         self.job_name = job_name
 
-    def export(self, spans: list) -> SpanExportResult:
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         """Export spans and increment metrics."""
         try:
             # Delegate to wrapped exporter

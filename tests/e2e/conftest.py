@@ -102,13 +102,13 @@ async def _seed_digest_table(engine: AsyncEngine) -> None:
         )
         await conn.execute(
             text("""
-            CREATE INDEX IF NOT EXISTS search_outbox_dead_digest_tenant_idx 
+            CREATE INDEX IF NOT EXISTS search_outbox_dead_digest_tenant_idx
             ON search_outbox_dead_digest (tenant_id)
         """)
         )
         await conn.execute(
             text("""
-            CREATE INDEX IF NOT EXISTS search_outbox_dead_digest_last_seen_idx 
+            CREATE INDEX IF NOT EXISTS search_outbox_dead_digest_last_seen_idx
             ON search_outbox_dead_digest (last_seen_at DESC)
         """)
         )
@@ -487,7 +487,7 @@ async def reranker_service_mock_override(wired_app):
     return reranker_service_mock
 
 
-async def poll_until(
+async def poll_until(  # noqa: ASYNC109
     predicate: Callable[[], bool | Awaitable[bool]], timeout: int = 60, interval: int = 2
 ) -> None:
     """Poll until predicate returns True or timeout is reached.
@@ -525,8 +525,8 @@ async def mark_outbox_status(engine: AsyncEngine, token: str, status: str) -> No
     async with engine.begin() as conn:
         await conn.execute(
             text("""
-                UPDATE search_outbox 
-                SET status = :status, updated_at = now() 
+                UPDATE search_outbox
+                SET status = :status, updated_at = now()
                 WHERE document_id = :doc_id
             """),
             {"doc_id": doc_id, "status": status},

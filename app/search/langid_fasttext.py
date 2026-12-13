@@ -113,15 +113,11 @@ def translit_variants(text: str) -> list[str]:
 
     # Check if text contains Cyrillic characters
     has_cyrillic = any(
-        any(start <= ord(char) <= end for start, end in CYRILLIC_RANGES)
-        for char in text
+        any(start <= ord(char) <= end for start, end in CYRILLIC_RANGES) for char in text
     )
 
     # Check if text contains Latin characters
-    has_latin = any(
-        any(start <= ord(char) <= end for start, end in LATIN_RANGES)
-        for char in text
-    )
+    has_latin = any(any(start <= ord(char) <= end for start, end in LATIN_RANGES) for char in text)
 
     if has_cyrillic:
         try:
@@ -214,7 +210,9 @@ class FastTextLangId:
                         async for chunk in response.content.iter_chunked(8192):
                             await f.write(chunk)
 
-                    logger.info("FastText language model downloaded", extra={"model_path": str(model_path)})
+                    logger.info(
+                        "FastText language model downloaded", extra={"model_path": str(model_path)}
+                    )
 
         except Exception as e:
             logger.error("Failed to download FastText model", extra={"error": str(e)})
@@ -251,7 +249,7 @@ class FastTextLangId:
                         "confidence": confidence,
                         "threshold": settings.langid.fasttext_confidence_threshold,
                         "fallback_lang": fallback_lang,
-                    }
+                    },
                 )
                 return fallback_lang, confidence
 
@@ -261,7 +259,9 @@ class FastTextLangId:
             # Fallback to langdetect
             return await self._fallback_detect(text, tenant_default)
 
-    async def _fallback_detect(self, text: str, tenant_default: str | None = None) -> tuple[str, float]:
+    async def _fallback_detect(
+        self, text: str, tenant_default: str | None = None
+    ) -> tuple[str, float]:
         """Fallback to langdetect if FastText is unavailable."""
         try:
             # langdetect is synchronous, run in thread
@@ -272,7 +272,7 @@ class FastTextLangId:
             if lang != fallback_lang:
                 logger.info(
                     "Using langdetect fallback",
-                    extra={"detected_lang": lang, "fallback_lang": fallback_lang}
+                    extra={"detected_lang": lang, "fallback_lang": fallback_lang},
                 )
 
             return lang, confidence
@@ -282,7 +282,7 @@ class FastTextLangId:
             fallback_lang = tenant_default or settings.langid.fallback_language
             logger.warning(
                 "Language detection failed, using fallback",
-                extra={"error": str(e), "fallback_lang": fallback_lang}
+                extra={"error": str(e), "fallback_lang": fallback_lang},
             )
             return fallback_lang, 0.0
 
@@ -303,9 +303,6 @@ def get_langid() -> FastTextLangId:
 async def detect_language(text: str, tenant_default: str | None = None) -> tuple[str, float]:
     """Detect language of text."""
     return await get_langid().detect(text, tenant_default)
-
-
-
 
 
 __all__ = [

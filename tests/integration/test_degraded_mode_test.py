@@ -235,9 +235,7 @@ async def test_search_metrics_incremented(wired_app) -> None:
 
     # Verify metrics were incremented
     assert (
-        metrics.search_degraded_total.labels(
-            reason="qdrant_unavailable"
-        )._value.get()
+        metrics.search_degraded_total.labels(reason="qdrant_unavailable")._value.get()
         > initial_degraded
     )
 

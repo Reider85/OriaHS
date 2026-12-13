@@ -92,10 +92,7 @@ class EmbeddingCache:
             ex=CONTENT_HASH_TTL_SECONDS,
         )
 
-    @span(tracer, "redis.cache_lookup", attributes={
-        "type": "content_hash",
-        "batch_size": lambda: len(items),
-    })
+    @span(tracer, "redis.cache_lookup", attributes={"type": "content_hash"})
     async def mget_by_content_hash(self, items: list[tuple[str, str]]) -> list[np.ndarray | None]:
         """Batch lookup; one round-trip. Returns ``None`` for cache misses."""
         if not items:
@@ -114,10 +111,7 @@ class EmbeddingCache:
         metrics.embedding_cache_hits_total.inc(hits)
         return result
 
-    @span(tracer, "redis.cache_lookup", attributes={
-        "type": "query_embedding",
-        "model_name": lambda: model_name,
-    })
+    @span(tracer, "redis.cache_lookup", attributes={"type": "query_embedding"})
     async def get_query_embedding(self, query: str, model_name: str) -> np.ndarray | None:
         metrics.embedding_cache_requests_total.inc()
         raw = await self._redis.get(self._query_key(query, model_name))
@@ -143,12 +137,12 @@ class EmbeddingCache:
         """cache-lookup → compute (misses only) → cache-store, in one batch."""
         if not texts:
             return []
-        
+
         hashes = [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts]
         cached = await self.mget_by_content_hash([(hash_, model_name) for hash_ in hashes])
         results: list[np.ndarray | None] = list(cached)
         missing_idx = [i for i, value in enumerate(results) if value is None]
-        
+
         if missing_idx:
             missing_texts = [texts[i] for i in missing_idx]
             negative_enabled = settings.feature_flags.negative_cache_enabled
@@ -184,9 +178,7 @@ class EmbeddingCache:
             # Compute only valid items
             if valid_missing_texts:
                 try:
-                    computed = np.asarray(
-                        await compute_fn(valid_missing_texts), dtype=VECTOR_DTYPE
-                    )
+                    computed = np.asarray(await compute_fn(valid_missing_texts), dtype=VECTOR_DTYPE)
                 except Exception:
                     if negative_enabled:
                         await self._set_negative_cache_many(
@@ -209,10 +201,7 @@ class EmbeddingCache:
                 computed_count = min(computed.shape[0], len(valid_missing_idx))
                 if computed_count < len(valid_missing_idx) and negative_enabled:
                     await self._set_negative_cache_many(
-                        [
-                            (texts[i], model_name)
-                            for i in valid_missing_idx[computed_count:]
-                        ]
+                        [(texts[i], model_name) for i in valid_missing_idx[computed_count:]]
                     )
 
                 # Validate computed vectors and cache/store valid ones
@@ -239,12 +228,12 @@ class EmbeddingCache:
 
     async def get_negative_cache(self, text: str, model_name: str) -> bool:
         """Check if text is cached as negative (broken/invalid).
-        
+
         Returns True if negative cache hit, False if miss or disabled.
         """
         if not settings.feature_flags.negative_cache_enabled:
             return False
-        
+
         key = self._negative_key(text, model_name)
         raw = await self._redis.get(key)
         if raw is not None:
@@ -255,17 +244,17 @@ class EmbeddingCache:
 
     async def set_negative_cache(self, text: str, model_name: str) -> None:
         """Cache text as negative (broken/invalid) with TTL.
-        
+
         TTL includes jitter (±10s) to avoid thundering herd.
         """
         if not settings.feature_flags.negative_cache_enabled:
             return
-        
+
         key = self._negative_key(text, model_name)
         ttl = settings.negative_cache.null_ttl_seconds
         jitter = secrets.randbelow(21) - 10  # -10 to +10 seconds
         final_ttl = max(1, ttl + jitter)  # Ensure positive TTL
-        
+
         await self._redis.set(key, "null", ex=final_ttl)
         metrics.negative_cache_sets_total.inc()
 
@@ -274,19 +263,17 @@ class EmbeddingCache:
         key = self._negative_key(text, model_name)
         await self._redis.delete(key)
 
-    async def _mget_negative_cache(
-        self, items: list[tuple[str, str]]
-    ) -> list[bool]:
+    async def _mget_negative_cache(self, items: list[tuple[str, str]]) -> list[bool]:
         """Batch negative cache lookup; one round-trip.
-        
+
         Returns True for negative cache hits, False for misses.
         """
         if not settings.feature_flags.negative_cache_enabled:
             return [False] * len(items)
-        
+
         keys = [self._negative_key(text, model) for text, model in items]
         raw_values = await self._redis.mget(keys)
-        
+
         hits = 0
         results: list[bool] = []
         for raw in raw_values:
@@ -295,19 +282,17 @@ class EmbeddingCache:
                 hits += 1
             else:
                 results.append(False)
-        
+
         for hit in results:
             metrics.record_negative_cache_event(hit=hit)
-        
+
         return results
 
-    async def _set_negative_cache_many(
-        self, items: list[tuple[str, str]]
-    ) -> None:
+    async def _set_negative_cache_many(self, items: list[tuple[str, str]]) -> None:
         """Batch negative cache set; one round-trip."""
         if not settings.feature_flags.negative_cache_enabled:
             return
-        
+
         async with self._redis.pipeline(transaction=False) as pipe:
             for text, model_name in items:
                 key = self._negative_key(text, model_name)

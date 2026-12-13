@@ -9,9 +9,14 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, Float, Integer, Text, text
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.models.base import Base
+from app.db.models.embedding_model import EmbeddingModel
 
 
-class MigrationStatus(str, enum.Enum):
+class MigrationStatus(str, enum.Enum):  # noqa: UP042
     """Migration status enumeration."""
 
     INIT = "init"
@@ -23,10 +28,6 @@ class MigrationStatus(str, enum.Enum):
     PROMOTED = "promoted"
     ROLLED_BACK = "rolled_back"
     CLEANED = "cleaned"
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from app.db.models.base import Base
 
 
 class ModelMigration(Base):
@@ -60,14 +61,8 @@ class ModelMigration(Base):
     backfill_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(
-        server_default=text("now()"),
-        nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        server_default=text("now()"),
-        nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(server_default=text("now()"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(server_default=text("now()"), nullable=False)
     promoted_at: Mapped[datetime | None] = mapped_column(nullable=True)
     cleaned_at: Mapped[datetime | None] = mapped_column(nullable=True)
 

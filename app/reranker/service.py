@@ -50,12 +50,7 @@ class RerankerService:
             return
         await self._lazy_load()
 
-    @span(tracer, "rerank", attributes={
-        "n_docs": lambda: len(docs),
-        "device": "cpu",  # fallback since self._device might not be set
-        "mock_mode": lambda: self._config.mock_mode,
-        "inference_ms": 0,  # will be updated after computation
-    })
+    @span(tracer, "rerank", attributes={"device": "cpu"})
     async def rerank(
         self, query: str, docs: list[RerankCandidate], top_k: int | None = None
     ) -> list[RerankResult]:

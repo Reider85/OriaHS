@@ -7,12 +7,15 @@ Tests system resilience when Qdrant becomes unavailable.
 """
 
 import asyncio
+import json
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from opentelemetry import trace
+from opentelemetry.trace import SpanKind
 
 from app.config import ChaosConfig
 from app.observability.metrics import metrics
@@ -36,11 +39,14 @@ async def test_kill_qdrant_degraded_mode(
     # Get initial search result (both channels working)
     response = await client.post("/search", json=mock_query)
     assert response.status_code == 200
-    initial_result = response.json()
+    response.json()
 
     # Kill Qdrant container
     import subprocess
-    result = subprocess.run(qdrant_kill_command, shell=True, capture_output=True, text=True)
+
+    result = await asyncio.to_thread(
+        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
+    )
     assert result.returncode == 0, f"Failed to kill Qdrant: {result.stderr}"
 
     # Wait for health check to detect failure
@@ -58,7 +64,7 @@ async def test_kill_qdrant_degraded_mode(
 
     # Check degraded flag in response
     if "debug" in result and result["debug"]:
-        assert result["debug"].get("degraded") == True
+        assert result["debug"].get("degraded") is True
         assert "vector_channel_failed" in result["debug"].get("errors", [])
 
     # Verify SLO compliance
@@ -75,11 +81,13 @@ async def test_kill_qdrant_degraded_mode(
 
         # Check trace attributes
         assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
-        assert span.attributes.get("qdrant_killed") == True
+        assert span.attributes.get("qdrant_killed") is True
 
     # Restore Qdrant
     restore_command = f"docker restart {chaos_config.qdrant_container_name}"
-    subprocess.run(restore_command, shell=True, capture_output=True, text=True)
+    await asyncio.to_thread(
+        subprocess.run, restore_command, shell=True, capture_output=True, text=True
+    )
     await asyncio.sleep(5)  # Wait for restart
 
     # Verify recovery
@@ -106,7 +114,10 @@ async def test_kill_qdrant_metrics(
 
     # Kill Qdrant
     import subprocess
-    subprocess.run(qdrant_kill_command, shell=True, capture_output=True, text=True)
+
+    await asyncio.to_thread(
+        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
+    )
     await asyncio.sleep(2)
 
     # Perform search
@@ -118,9 +129,7 @@ async def test_kill_qdrant_metrics(
     assert final_degraded > initial_degraded
 
     # Check specific degradation reason
-    degradation_labels = {
-        "reason": "qdrant_unavailable"
-    }
+    degradation_labels = {"reason": "qdrant_unavailable"}
     chaos_metrics("degradation_reason", final_degraded - initial_degraded, degradation_labels)
 
 
@@ -136,7 +145,10 @@ async def test_kill_qdrant_trace_validation(
 ):
     """Validate OpenTelemetry traces after Qdrant kill."""
     import subprocess
-    subprocess.run(qdrant_kill_command, shell=True, capture_output=True, text=True)
+
+    await asyncio.to_thread(
+        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
+    )
     await asyncio.sleep(2)
 
     # Perform search
@@ -177,13 +189,17 @@ async def test_kill_qdrant_recovery_time(
     import subprocess
 
     # Kill Qdrant
-    subprocess.run(qdrant_kill_command, shell=True, capture_output=True, text=True)
+    await asyncio.to_thread(
+        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
+    )
     kill_time = time.time()
 
     # Wait and restart
     await asyncio.sleep(2)
     restore_command = f"docker restart {chaos_config.qdrant_container_name}"
-    subprocess.run(restore_command, shell=True, capture_output=True, text=True)
+    await asyncio.to_thread(
+        subprocess.run, restore_command, shell=True, capture_output=True, text=True
+    )
 
     # Monitor recovery
     recovery_start = time.time()
@@ -196,7 +212,7 @@ async def test_kill_qdrant_recovery_time(
             if response.status_code == 200:
                 recovered = True
                 break
-        except:
+        except Exception:
             pass
         await asyncio.sleep(1)
 

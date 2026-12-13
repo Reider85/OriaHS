@@ -154,4 +154,4 @@ async def _compute_category_facets(
 
 
 # Import Document model at the end to avoid circular imports
-from app.db.models.document import Document
+from app.db.models.document import Document  # noqa: E402

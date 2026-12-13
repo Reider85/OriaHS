@@ -114,9 +114,7 @@ async def test_personalized_search_with_mocked_embeddings(wired_app, async_redis
         # Mock profile vector for established user
         profile_vector = [0.1] * 1024
         mock_service.get_profile_info = AsyncMock(
-            return_value=SimpleNamespace(
-                vector=profile_vector, profile_version=1, context_key=None
-            )
+            return_value=SimpleNamespace(vector=profile_vector, profile_version=1, context_key=None)
         )
         mock_service.personalize_scores = AsyncMock(
             side_effect=lambda fused, *_args, **_kwargs: fused
@@ -169,9 +167,7 @@ async def test_personalized_search_cold_start(wired_app, async_redis):
     with patch("app.services.personalization.PersonalizationService") as mock_service_class:
         mock_service = AsyncMock()
         mock_service.get_profile_info = AsyncMock(
-            return_value=SimpleNamespace(
-                vector=None, profile_version=0, context_key=None
-            )
+            return_value=SimpleNamespace(vector=None, profile_version=0, context_key=None)
         )
         mock_service.personalize_scores = AsyncMock(
             side_effect=lambda fused, *_args, **_kwargs: fused
@@ -198,9 +194,7 @@ async def test_personalized_search_cold_start(wired_app, async_redis):
                 explain=True,
             )
 
-            response = await client.post(
-                "/search", json=search_request.model_dump(mode="json")
-            )
+            response = await client.post("/search", json=search_request.model_dump(mode="json"))
 
         assert response.status_code == 200
         data = response.json()
@@ -251,8 +245,10 @@ async def test_personalization_disabled_by_feature_flag(wired_app, async_redis):
 
     from app.config import settings
 
-    with patch("app.services.personalization.PersonalizationService") as mock_service_class, \
-         patch.object(settings.feature_flags, "personalization_enabled", False):
+    with (
+        patch("app.services.personalization.PersonalizationService") as mock_service_class,
+        patch.object(settings.feature_flags, "personalization_enabled", False),
+    ):
         mock_service = AsyncMock()
         mock_service_class.return_value = mock_service
 

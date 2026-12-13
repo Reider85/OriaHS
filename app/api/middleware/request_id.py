@@ -26,6 +26,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         # Set trace_id contextvar for non-OTel contexts
         try:
             from opentelemetry import trace
+
             current_span = trace.get_current_span()
             if current_span and current_span.get_span_context().trace_id:
                 # Use OTel trace_id if available (32-char hex)

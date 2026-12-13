@@ -8,7 +8,7 @@ import pytest
 def test_dod_validation_imports():
     """Test that all DoD validation components can be imported."""
     try:
-        from tests.e2e.conftest import (
+        from tests.e2e.conftest import (  # noqa: F401
             E2ETestClient,
             reconcile_wait,
             validate_dod_criteria_1,

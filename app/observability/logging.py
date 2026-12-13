@@ -36,6 +36,7 @@ def _json_renderer(logger: Any, method_name: str, event_dict: MutableMapping[str
     # Use real OTel trace_id if available, fallback to placeholder
     try:
         from opentelemetry import trace
+
         current_span = trace.get_current_span()
         if current_span and current_span.get_span_context().trace_id:
             # Format as 32-char hex string (OTel format)

@@ -6,6 +6,7 @@ ARCHITECT §5.1 (model selection), §5.2 (batching), ROADMAP §3.2.3.
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -13,6 +14,7 @@ from sentence_transformers import SentenceTransformer
 
 from app.config import EmbeddingConfig
 from app.embedding.cache import EmbeddingCache
+from app.embedding.chunking import DocumentChunk
 from app.embedding.exceptions import EmbeddingSkippedError
 from app.observability.tracing import get_tracer, span
 from app.utils.normalization import normalize_nfc
@@ -21,6 +23,22 @@ logger = logging.getLogger(__name__)
 tracer = get_tracer("embedding.service")
 
 EXPECTED_DIMENSION = 1024
+
+
+@dataclass
+class EmbeddedChunk:
+    """A single chunk together with its embedding vector."""
+
+    chunk: DocumentChunk
+    vector: np.ndarray
+
+
+@dataclass
+class EmbeddedDocument:
+    """Result of asymmetric document embedding."""
+
+    strategy: str
+    chunks: list[EmbeddedChunk]
 
 
 class EmbeddingService:
@@ -79,9 +97,7 @@ class EmbeddingService:
         # Check expected dimension if configured
         expected_dim = self._config.expected_dimension or EXPECTED_DIMENSION
         if dim != expected_dim:
-            raise RuntimeError(
-                f"Model dimension mismatch: expected {expected_dim}, got {dim}"
-            )
+            raise RuntimeError(f"Model dimension mismatch: expected {expected_dim}, got {dim}")
 
         logger.info(
             "Embedding model loaded",
@@ -118,35 +134,32 @@ class EmbeddingService:
 
     async def embed_texts(self, texts: list[str]) -> np.ndarray:
         """Encode a list of texts into normalized float32 embeddings.
-        
+
         Raises EmbeddingSkippedError if computation returns partial results
         (fewer vectors than requested texts).
         """
         if not texts:
             expected_dim = self._config.expected_dimension or EXPECTED_DIMENSION
             return np.empty((0, expected_dim), dtype=np.float32)
-        
+
         if self._cache is None:
             return await self._encode(texts)
-        
+
         vectors = await self._cache.compute_with_cache(texts, self._config.model_name, self._encode)
-        
+
         # Ensure we got the expected number of vectors
         if len(vectors) != len(texts):
             raise EmbeddingSkippedError(
                 f"embedding skipped for {len(texts) - len(vectors)}/{len(texts)} texts "
                 "(negative cache or invalid model output)"
             )
-        
+
         return np.asarray(vectors, dtype=np.float32)
 
-    @span(tracer, "embedding.query", attributes={
-        "cache_hit": lambda: cached is not None,
-        "model_name": lambda: self._config.model_name,
-    })
+    @span(tracer, "embedding.query")
     async def embed_query(self, query: str) -> np.ndarray | None:
         """Encode a single query string (used by search channels).
-        
+
         Returns None if query is cached as negative or exceeds length limit.
         """
         # Apply NFC normalization before cache lookup for consistency
@@ -166,59 +179,57 @@ class EmbeddingService:
 
         cached = None
         if self._cache is not None:
-            cached = await self._cache.get_query_embedding(normalized_query, self._config.model_name)
+            cached = await self._cache.get_query_embedding(
+                normalized_query, self._config.model_name
+            )
             if cached is not None:
                 return cached
-        
+
         try:
             result = await self.embed_texts([normalized_query])
             vector: np.ndarray = result[0]
             if self._cache is not None:
-                await self._cache.set_query_embedding(normalized_query, self._config.model_name, vector)
+                await self._cache.set_query_embedding(
+                    normalized_query, self._config.model_name, vector
+                )
             return vector
         except EmbeddingSkippedError:
             # embed_texts was skipped due to negative cache or partial results
             return None
 
-    @span(tracer, "embedding.document", attributes={
-        "strategy": lambda: embedded.strategy,
-        "chunks_count": lambda: len(embedded.chunks),
-    })
+    @span(tracer, "embedding.document")
     async def embed_document(
-        self, 
-        title: str, 
-        content: str, 
-        attributes: dict[str, Any] | None = None
-    ) -> "EmbeddedDocument":
+        self, title: str, content: str, attributes: dict[str, Any] | None = None
+    ) -> EmbeddedDocument:
         """Embed a document using asymmetric chunking strategy.
-        
+
         Args:
             title: Document title
             content: Document content
             attributes: Document attributes (may contain abstract)
-            
+
         Returns:
             EmbeddedDocument with strategy and chunk embeddings
         """
         from app.embedding.chunking import ChunkingService
         from app.observability import metrics
-        
+
         # Create chunking service with lazy tokenizer
         chunking = ChunkingService(tokenizer=None)  # Uses default lazy tokenizer
-        
+
         # Plan chunking strategy
         plan = chunking.plan(title, content, attributes or {})
-        
+
         # Embed all texts (batched, cache-aware)
         try:
             vectors = await self.embed_texts(plan.embed_texts)
-        except EmbeddingSkippedError:
+        except EmbeddingSkippedError as exc:
             # Document embedding was skipped due to negative cache or partial results
             raise RuntimeError(
                 f"document embedding skipped for {len(plan.embed_texts)} texts "
                 "(negative cache or invalid model output)"
-            )
-        
+            ) from exc
+
         # Apply weighted average if needed
         if plan.strategy == "weighted" and plan.weights is not None:
             # Map embeddings to section names
@@ -226,46 +237,35 @@ class EmbeddingService:
             if attributes and "abstract" in attributes:
                 section_names.append("abstract")
             section_names.append("body")
-            
+
             # Build section embeddings dict
             section_embeddings = {}
             for i, name in enumerate(section_names):
                 if i < len(vectors):
                     section_embeddings[name] = vectors[i]
-            
+
             # Compute weighted average
-            vector = chunking.weighted_average(section_embeddings, {
-                name: w for name, w in zip(section_names, plan.weights)
-                if w > 0
-            })
-            
+            vector = chunking.weighted_average(
+                section_embeddings,
+                {name: w for name, w in zip(section_names, plan.weights, strict=False) if w > 0},
+            )
+
             # Replace all vectors with the single weighted result
             vectors = [vector] * len(plan.chunks)  # One per chunk for consistency
-        
+
         # Emit metrics
         metrics.asymmetric_indexing_docs_total.labels(chunking_type=plan.strategy).inc()
         for chunk in plan.chunks:
             section_type = chunk.section_type or "none"
             metrics.asymmetric_indexing_chunks_total.labels(section_type=section_type).inc()
-        
+
         # Build result
-        from dataclasses import dataclass
-        @dataclass
-        class EmbeddedChunk:
-            chunk: "DocumentChunk"
-            vector: np.ndarray
-        
-        @dataclass
-        class EmbeddedDocument:
-            strategy: str
-            chunks: list[EmbeddedChunk]
-        
         embedded = EmbeddedDocument(
             strategy=plan.strategy,
             chunks=[
                 EmbeddedChunk(chunk=chunk, vector=vector)
-                for chunk, vector in zip(plan.chunks, vectors)
-            ]
+                for chunk, vector in zip(plan.chunks, vectors, strict=False)
+            ],
         )
-        
+
         return embedded

@@ -66,17 +66,13 @@ async def test_shadow_experiment_creation(shadow_app) -> None:
     assert duplicate.status_code == 409
 
 
-async def test_shadow_experiment_creation_with_disabled_flags(
-    wired_app, shadow_settings
-) -> None:
+async def test_shadow_experiment_creation_with_disabled_flags(wired_app, shadow_settings) -> None:
     """The creation route is gated by the shadow_traffic feature flag."""
     wrapper, client = wired_app
     shadow_settings.feature_flags.shadow_traffic_enabled = False
     wrapper.dependency_overrides[get_app_config] = lambda: shadow_settings
 
-    response = await client.post(
-        "/experiments/shadow", json=_experiment_payload().model_dump()
-    )
+    response = await client.post("/experiments/shadow", json=_experiment_payload().model_dump())
     assert response.status_code == 403
 
 
@@ -101,8 +97,7 @@ async def test_shadow_comparison_nonexistent_experiment(shadow_app) -> None:
     date_from = date.today() - timedelta(days=1)
     date_to = date.today()
     response = await client.get(
-        f"/experiments/shadow/nonexistent-exp/comparison"
-        f"?date_from={date_from}&date_to={date_to}"
+        f"/experiments/shadow/nonexistent-exp/comparison?date_from={date_from}&date_to={date_to}"
     )
     assert response.status_code == 404
 

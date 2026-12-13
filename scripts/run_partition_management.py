@@ -33,7 +33,9 @@ async def main() -> None:
         queries = SearchEventQueries(search_events_config)
 
         # Step 1: Ensure partitions exist for the next N days
-        logger.info(f"Ensuring partitions for next {search_events_config.partition_ahead_days} days")
+        logger.info(
+            f"Ensuring partitions for next {search_events_config.partition_ahead_days} days"
+        )
         today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
         for i in range(search_events_config.partition_ahead_days):
@@ -52,14 +54,18 @@ async def main() -> None:
 
         for partition_name, upper_bound in partitions:
             if upper_bound < cutoff_date:
-                logger.info(f"Archiving partition {partition_name} (bound: {upper_bound.strftime('%Y-%m-%d')})")
+                logger.info(
+                    f"Archiving partition {partition_name} (bound: {upper_bound.strftime('%Y-%m-%d')})"
+                )
 
                 try:
                     # Archive to S3
                     s3_key = await queries.archive_partition_to_s3(
                         partition_name, search_events_config.s3_bucket
                     )
-                    logger.info(f"Archived {partition_name} to s3://{search_events_config.s3_bucket}/{s3_key}")
+                    logger.info(
+                        f"Archived {partition_name} to s3://{search_events_config.s3_bucket}/{s3_key}"
+                    )
                     archived_count += 1
 
                     # Drop the partition
@@ -73,7 +79,9 @@ async def main() -> None:
                     continue
 
         # Step 3: Update metrics
-        logger.info(f"Partition management complete: {archived_count} archived, {dropped_count} dropped")
+        logger.info(
+            f"Partition management complete: {archived_count} archived, {dropped_count} dropped"
+        )
 
         # Exit successfully
         sys.exit(0)

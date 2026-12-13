@@ -32,6 +32,7 @@ from app.search.qdrant_client import get_async_qdrant_client
 from app.search.speculative import SpeculativeReranker
 from app.services.ab_testing import ABTestingService
 from app.services.personalization import PersonalizationService
+from app.services.shadow_traffic import ShadowTrafficService
 
 logger = logging.getLogger(__name__)
 

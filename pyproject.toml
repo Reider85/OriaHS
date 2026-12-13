@@ -65,6 +65,13 @@ line-length = 100
 select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# FastAPI dependency injection idiom: Query/Depends calls in argument defaults.
+"app/api/routes/*.py" = ["B008"]
+# Chaos/e2e suites intentionally drive blocking docker/subprocess calls.
+"tests/chaos/*.py" = ["ASYNC109", "ASYNC221", "ASYNC230", "ASYNC240"]
+"tests/e2e/*.py" = ["ASYNC109", "ASYNC230", "ASYNC240"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
@@ -73,7 +80,23 @@ warn_unused_configs = true
 mypy_path = "."
 
 [[tool.mypy.overrides]]
-module = ["sentence_transformers.*", "qdrant_client.*", "redis.*", "langdetect.*", "structlog.*", "fasttext.*"]
+module = [
+    "sentence_transformers.*",
+    "qdrant_client.*",
+    "redis.*",
+    "langdetect.*",
+    "structlog.*",
+    "fasttext.*",
+    "FlagEmbedding.*",
+    "aiofiles.*",
+    "cyrtranslit.*",
+    "boto3.*",
+    "botocore.*",
+    "pyarrow.*",
+    "asyncpg.*",
+    "yaml.*",
+    "opentelemetry.sdk.logging.*",
+]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -89,6 +112,7 @@ markers = [
     "slow: long-running tests (embedding model load, docker-dependent).",
     "gpu: requires a CUDA device; skipped by default, run with -m gpu.",
     "chaos: chaos engineering tests (infrastructure resilience).",
+    "integration: integration tests requiring Docker (PG/Qdrant/Redis containers).",
 ]
 addopts = "-m 'not slow'"
 
