@@ -61,6 +61,7 @@ from app.config import (
 )
 from app.db.queries.model_migrations import get_active_search_target
 from app.db.redis_client import get_redis_client
+from app.db.session import async_session_factory
 from app.embedding.cache import EmbeddingCache
 from app.embedding.exceptions import EmbeddingSkippedError
 from app.embedding.service import EmbeddingService
@@ -270,14 +271,14 @@ class SearchOrchestrator:
         if self._qdrant_health_check and self._flags.vector_search_enabled:
             try:
                 is_healthy = await asyncio.wait_for(
-                    self._qdrant.get_collection("documents"), timeout=0.1
+                    self._qdrant.get_collection("documents"), timeout=2.0
                 )
                 if not is_healthy:
                     logger.warning("Qdrant health check failed, using lexical only")
                     qdrant_unavailable = True
                     metrics.search_degraded_total.labels(reason="qdrant_unavailable").inc()
-            except Exception:
-                logger.warning("Qdrant health check failed, using lexical only")
+            except Exception as exc:
+                logger.warning("Qdrant health check failed, using lexical only: %r", exc)
                 qdrant_unavailable = True
                 metrics.search_degraded_total.labels(reason="qdrant_unavailable").inc()
 
@@ -697,8 +698,15 @@ class SearchOrchestrator:
         current_span = trace.get_current_span()
         if current_span is not None:
             current_span.set_attribute("k", k)
-        pushdown_ids: list[UUID] | None = None
+        if isinstance(self._session, AsyncSession):
+            async with async_session_factory() as vec_session:
+                return await self._run_vector_channel(req, vec_session, k=k, k_lexical=k_lexical)
+        return await self._run_vector_channel(req, self._session, k=k, k_lexical=k_lexical)
 
+    async def _run_vector_channel(
+        self, req: SearchRequest, session: AsyncSession, *, k: int, k_lexical: int
+    ) -> list[VectorHit]:
+        pushdown_ids: list[UUID] | None = None
         if self._flags.pushdown_enabled:
             redis = get_redis_client()
             # PR-10: max_candidate_ids scales proportionally with K_lexical.
@@ -714,7 +722,7 @@ class SearchOrchestrator:
                     }
                 )
             decision = await maybe_pushdown(
-                self._session,
+                session,
                 redis,
                 req.tenant_id,
                 req.filters,
@@ -737,7 +745,7 @@ class SearchOrchestrator:
 
         # Get active search target (collection and model name)
         try:
-            collection_name, model_name = await get_active_search_target(self._session)
+            collection_name, model_name = await get_active_search_target(session)
         except Exception:
             # Fallback to default settings if there's any error
             collection_name = settings.qdrant.collection
@@ -751,7 +759,7 @@ class SearchOrchestrator:
             )
 
         return await vector_search(
-            self._session,
+            session,
             self._qdrant,
             self._emb_svc,
             self._emb_cache,
@@ -1233,14 +1241,12 @@ class SearchOrchestrator:
             degraded = True
             metrics.search_degraded_total.labels(reason="qdrant_unavailable").inc()
             logger.warning(
-                "Vector channel failed, degrading to lexical only",
-                extra={"error": str(outcome.vec_error)},
+                "Vector channel failed, degrading to lexical only: %s", outcome.vec_error
             )
         if outcome.lex_error is not None:
             degraded = True
             logger.warning(
-                "Lexical channel failed, degrading to vector only",
-                extra={"error": str(outcome.lex_error)},
+                "Lexical channel failed, degrading to vector only: %s", outcome.lex_error
             )
         return degraded
 

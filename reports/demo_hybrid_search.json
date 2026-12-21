@@ -1,0 +1,1790 @@
+{
+  "generated_at": "2026-12-21T18:23:02.336393+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "rerank_model": {
+    "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "scope": "host",
+    "cache_path": "C:\\Users\\user\\.cache\\huggingface",
+    "snapshot_path": "C:\\Users\\user\\.cache\\huggingface\\hub\\models--cross-encoder--ms-marco-MiniLM-L6-v2\\snapshots\\233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "was_downloaded": false,
+    "seconds": 0.0
+  },
+  "seed": {
+    "count": 28,
+    "statuses": {
+      "no_change": 28
+    }
+  },
+  "interactions": {
+    "clicks_logged": 3,
+    "experiment": "error: [WinError 10054] Удаленный хост принудительно разорвал существующее подключение"
+  },
+  "probe": {
+    "rerank_applied": true,
+    "rerank_degraded": false,
+    "mock": false,
+    "circuit_breaker_state": 0,
+    "probe_latency_ms": 858,
+    "top_title": "Qdrant configuration best practices"
+  },
+  "summary": {
+    "scenarios": 50,
+    "groups": {
+      "basic": 10,
+      "fusion": 8,
+      "filters": 8,
+      "rerank": 7,
+      "facets": 5,
+      "personalization": 6,
+      "diversify": 4,
+      "ab": 1,
+      "combo": 1
+    },
+    "http_200": 50,
+    "errors": 0,
+    "degraded": 4,
+    "partial": 1,
+    "rerank_requested": 50,
+    "rerank_applied": 49,
+    "avg_client_latency_ms": 505.5,
+    "p95_client_latency_ms": 828
+  },
+  "scenarios": [
+    {
+      "id": 1,
+      "group": "basic",
+      "title": "RU точный термин",
+      "request": {
+        "query": "гибридный поиск",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 796,
+        "reported_latency_ms": 766,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.999924898147583,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 2,
+      "group": "basic",
+      "title": "EN точный термин",
+      "request": {
+        "query": "qdrant configuration best practices",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 656,
+        "reported_latency_ms": 656,
+        "top_title": "Qdrant configuration best practices",
+        "top_score": 0.9998308420181274,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 3,
+      "group": "basic",
+      "title": "смешанный RU/EN",
+      "request": {
+        "query": "гибридный hybrid search postgres",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 889,
+        "reported_latency_ms": 843,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.9814291000366211,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": true,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 4,
+      "group": "basic",
+      "title": "семантический парафраз",
+      "request": {
+        "query": "как объединить текстовый и векторный поиск",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 828,
+        "reported_latency_ms": 828,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.9998171925544739,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 5,
+      "group": "basic",
+      "title": "опечатка (pg_trgm)",
+      "request": {
+        "query": "qdrant configuraton best practices",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 703,
+        "reported_latency_ms": 672,
+        "top_title": "Qdrant configuration best practices",
+        "top_score": 0.9983322024345398,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 6,
+      "group": "basic",
+      "title": "одно слово",
+      "request": {
+        "query": "qdrant",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 750,
+        "reported_latency_ms": 734,
+        "top_title": "Qdrant configuration best practices",
+        "top_score": 0.9959889054298401,
+        "total_lexical": 4,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 7,
+      "group": "basic",
+      "title": "длинный запрос (adaptive K)",
+      "request": {
+        "query": "опиши подробно как настроить гибридный поиск в постгресе и квантре с перекрёстным реранжированием и проверкой качества на офлайн датасете",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 1453,
+        "reported_latency_ms": 1421,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.9969244599342346,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 8,
+      "group": "basic",
+      "title": "цифры и версия",
+      "request": {
+        "query": "PostgreSQL 16 vector extension",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 625,
+        "reported_latency_ms": 610,
+        "top_title": "PostgreSQL vector extension",
+        "top_score": 0.9998654127120972,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 9,
+      "group": "basic",
+      "title": "кириллица + латиница",
+      "request": {
+        "query": "cross-encoder reranker для релевантности",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 500,
+        "reported_latency_ms": 452,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.9802994728088379,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": true,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 10,
+      "group": "basic",
+      "title": "запрос без результатов",
+      "request": {
+        "query": "zzzzqxxx несуществующий документ 999999",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 531,
+        "reported_latency_ms": 500,
+        "top_title": "Sentence transformers usage",
+        "top_score": 4.97000764880795e-05,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": true,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 11,
+      "group": "fusion",
+      "title": "RRF по умолчанию",
+      "request": {
+        "query": "hybrid search architecture",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "rrf"
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 452,
+        "reported_latency_ms": 437,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9999040365219116,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 12,
+      "group": "fusion",
+      "title": "weighted alpha=0.0",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.0
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 516,
+        "reported_latency_ms": 500,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 13,
+      "group": "fusion",
+      "title": "weighted alpha=0.3",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.3
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 546,
+        "reported_latency_ms": 516,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 14,
+      "group": "fusion",
+      "title": "weighted alpha=0.5",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.5
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 562,
+        "reported_latency_ms": 546,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 15,
+      "group": "fusion",
+      "title": "weighted alpha=1.0",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 1.0
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 672,
+        "reported_latency_ms": 656,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 16,
+      "group": "fusion",
+      "title": "top_k=1",
+      "request": {
+        "query": "reranker model",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 1,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 1,
+        "client_latency_ms": 360,
+        "reported_latency_ms": 343,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.9914347529411316,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 17,
+      "group": "fusion",
+      "title": "top_k=5",
+      "request": {
+        "query": "reranker model",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 5,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 5,
+        "client_latency_ms": 375,
+        "reported_latency_ms": 343,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.9914347529411316,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 18,
+      "group": "fusion",
+      "title": "top_k=50",
+      "request": {
+        "query": "reranker model",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 50,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 28,
+        "client_latency_ms": 343,
+        "reported_latency_ms": 312,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.9914347529411316,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 19,
+      "group": "filters",
+      "title": "language=ru",
+      "request": {
+        "query": "поиск",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "language": [
+            "ru"
+          ]
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 1,
+        "client_latency_ms": 233,
+        "reported_latency_ms": 218,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.9996974468231201,
+        "total_lexical": 1,
+        "total_vector": 1,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 20,
+      "group": "filters",
+      "title": "language=en",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "language": [
+            "en"
+          ]
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 187,
+        "reported_latency_ms": 172,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 27,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 21,
+      "group": "filters",
+      "title": "tags_any=[guide]",
+      "request": {
+        "query": "fusion",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "tags_any": [
+            "guide"
+          ]
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 17,
+        "client_latency_ms": 531,
+        "reported_latency_ms": 515,
+        "top_title": "Weighted fusion algorithm",
+        "top_score": 0.9693432450294495,
+        "total_lexical": 1,
+        "total_vector": 17,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 22,
+      "group": "filters",
+      "title": "tags_any=[news, tech]",
+      "request": {
+        "query": "observability",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "tags_any": [
+            "news",
+            "tech"
+          ]
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 296,
+        "reported_latency_ms": 281,
+        "top_title": "Observability metrics dashboard",
+        "top_score": 0.9913513660430908,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 23,
+      "group": "filters",
+      "title": "attributes.category=AI",
+      "request": {
+        "query": "fusion",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "attributes": {
+            "category": "AI"
+          }
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 3,
+        "client_latency_ms": 296,
+        "reported_latency_ms": 266,
+        "top_title": "Weighted fusion algorithm",
+        "top_score": 0.9693432450294495,
+        "total_lexical": 1,
+        "total_vector": 3,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 24,
+      "group": "filters",
+      "title": "created_after",
+      "request": {
+        "query": "pipeline",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "created_after": "2026-11-21T18:23:02.317176+00:00"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 250,
+        "reported_latency_ms": 219,
+        "top_title": "Testing strategies",
+        "top_score": 0.5519214868545532,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 25,
+      "group": "filters",
+      "title": "комбинированный фильтр",
+      "request": {
+        "query": "reranker",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "language": [
+            "en"
+          ],
+          "tags_any": [
+            "ml",
+            "tech"
+          ],
+          "attributes": {
+            "category": "ML"
+          }
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 5,
+        "client_latency_ms": 235,
+        "reported_latency_ms": 203,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.998501181602478,
+        "total_lexical": 1,
+        "total_vector": 5,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 26,
+      "group": "filters",
+      "title": "фильтр без совпадений",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "attributes": {
+            "category": "NoSuchCategory"
+          }
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 0,
+        "client_latency_ms": 93,
+        "reported_latency_ms": 63,
+        "top_title": null,
+        "top_score": null,
+        "total_lexical": 0,
+        "total_vector": 0,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": null,
+        "rerank_degraded": null
+      }
+    },
+    {
+      "id": 27,
+      "group": "rerank",
+      "title": "rerank + explain",
+      "request": {
+        "query": "cross-encoder reranker",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 343,
+        "reported_latency_ms": 313,
+        "top_title": "Cross-encoder reranker",
+        "top_score": 0.9998737573623657,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 28,
+      "group": "rerank",
+      "title": "rerank + weighted + explain",
+      "request": {
+        "query": "weighted fusion",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.7
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 453,
+        "reported_latency_ms": 406,
+        "top_title": "Weighted fusion algorithm",
+        "top_score": 0.9998340606689453,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 29,
+      "group": "rerank",
+      "title": "rerank + top_k=5 + explain",
+      "request": {
+        "query": "embedding models",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 5,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 5,
+        "client_latency_ms": 360,
+        "reported_latency_ms": 343,
+        "top_title": "Embedding models comparison",
+        "top_score": 0.9996175765991211,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 30,
+      "group": "rerank",
+      "title": "rerank + timeout_ms=50",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 50,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 2,
+        "client_latency_ms": 202,
+        "reported_latency_ms": 186,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 0,
+        "degraded": true,
+        "partial": true,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 31,
+      "group": "rerank",
+      "title": "rerank + timeout_ms=2000",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 562,
+        "reported_latency_ms": 562,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 32,
+      "group": "rerank",
+      "title": "rerank + weighted alpha=0.8",
+      "request": {
+        "query": "pushdown filters",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.8
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 328,
+        "reported_latency_ms": 312,
+        "top_title": "Pushdown filters performance",
+        "top_score": 0.9996070265769958,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 33,
+      "group": "rerank",
+      "title": "rerank + user_id (A/B)",
+      "request": {
+        "query": "observability metrics",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001"
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 358,
+        "reported_latency_ms": 358,
+        "top_title": "Observability metrics dashboard",
+        "top_score": 0.9992654919624329,
+        "total_lexical": 1,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 34,
+      "group": "facets",
+      "title": "facets=[tags]",
+      "request": {
+        "query": "guide",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "facets": [
+          "tags"
+        ],
+        "facet_top_n": 5
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 594,
+        "reported_latency_ms": 578,
+        "top_title": "Observability metrics dashboard",
+        "top_score": 8.880019595380872e-05,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {
+          "tags": [
+            {
+              "value": "tech",
+              "count": 17
+            },
+            {
+              "value": "guide",
+              "count": 11
+            },
+            {
+              "value": "infra",
+              "count": 6
+            },
+            {
+              "value": "news",
+              "count": 4
+            },
+            {
+              "value": "metrics",
+              "count": 4
+            }
+          ]
+        },
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 35,
+      "group": "facets",
+      "title": "facets=[attributes.category]",
+      "request": {
+        "query": "tech",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "facets": [
+          "attributes.category"
+        ]
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 453,
+        "reported_latency_ms": 422,
+        "top_title": "TRIZ principles in software",
+        "top_score": 0.0002997137780766934,
+        "total_lexical": 0,
+        "total_vector": 20,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 36,
+      "group": "facets",
+      "title": "facets=[tags, attributes.category]",
+      "request": {
+        "query": "infra",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "facets": [
+          "tags",
+          "attributes.category"
+        ]
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 296,
+        "reported_latency_ms": 281,
+        "top_title": "Testing strategies",
+        "top_score": 1.4571342035196722e-05,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {
+          "tags": [
+            {
+              "value": "tech",
+              "count": 18
+            },
+            {
+              "value": "guide",
+              "count": 11
+            },
+            {
+              "value": "infra",
+              "count": 5
+            },
+            {
+              "value": "metrics",
+              "count": 4
+            },
+            {
+              "value": "ml",
+              "count": 4
+            },
+            {
+              "value": "news",
+              "count": 3
+            },
+            {
+              "value": "api",
+              "count": 2
+            },
+            {
+              "value": "rerank",
+              "count": 2
+            },
+            {
+              "value": "reliability",
+              "count": 2
+            },
+            {
+              "value": "planning",
+              "count": 2
+            },
+            {
+              "value": "qdrant",
+              "count": 2
+            },
+            {
+              "value": "db",
+              "count": 1
+            },
+            {
+              "value": "hybrid",
+              "count": 1
+            },
+            {
+              "value": "eval",
+              "count": 1
+            },
+            {
+              "value": "redis",
+              "count": 1
+            },
+            {
+              "value": "embeddings",
+              "count": 1
+            }
+          ]
+        },
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 37,
+      "group": "facets",
+      "title": "facet_top_n=3",
+      "request": {
+        "query": "docs",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "facets": [
+          "tags"
+        ],
+        "facet_top_n": 3
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 311,
+        "reported_latency_ms": 296,
+        "top_title": "Observability metrics dashboard",
+        "top_score": 5.752072684117593e-05,
+        "total_lexical": 0,
+        "total_vector": 20,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {
+          "tags": [
+            {
+              "value": "tech",
+              "count": 18
+            },
+            {
+              "value": "guide",
+              "count": 9
+            },
+            {
+              "value": "infra",
+              "count": 6
+            }
+          ]
+        },
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 38,
+      "group": "facets",
+      "title": "facets + фильтр",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "filters": {
+          "language": [
+            "en"
+          ]
+        },
+        "facets": [
+          "attributes.category"
+        ]
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 281,
+        "reported_latency_ms": 264,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 27,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 39,
+      "group": "personalization",
+      "title": "personalize, холодный старт",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655449999",
+        "personalize": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 500,
+        "reported_latency_ms": 484,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 40,
+      "group": "personalization",
+      "title": "personalize, после кликов",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "personalize": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 563,
+        "reported_latency_ms": 546,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 41,
+      "group": "personalization",
+      "title": "context.device=mobile",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "personalize": true,
+        "context": {
+          "device": "mobile"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 671,
+        "reported_latency_ms": 671,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 42,
+      "group": "personalization",
+      "title": "context.time_of_day=evening",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "personalize": true,
+        "context": {
+          "time_of_day": "evening"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 671,
+        "reported_latency_ms": 671,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 43,
+      "group": "personalization",
+      "title": "context.session_id",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "personalize": true,
+        "context": {
+          "device": "desktop",
+          "session_id": "demo-session-1"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 547,
+        "reported_latency_ms": 514,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 44,
+      "group": "personalization",
+      "title": "personalize + context + diversify",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "personalize": true,
+        "diversify": true,
+        "context": {
+          "device": "tablet",
+          "time_of_day": "morning"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 750,
+        "reported_latency_ms": 735,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 45,
+      "group": "diversify",
+      "title": "diversify lambda по умолчанию",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "diversify": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 656,
+        "reported_latency_ms": 640,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 46,
+      "group": "diversify",
+      "title": "diversify lambda=0.2",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "diversify": true,
+        "diversify_lambda": 0.2
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 671,
+        "reported_latency_ms": 671,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 47,
+      "group": "diversify",
+      "title": "diversify lambda=0.9",
+      "request": {
+        "query": "search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "diversify": true,
+        "diversify_lambda": 0.9
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 500,
+        "reported_latency_ms": 500,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.3537205159664154,
+        "total_lexical": 5,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 48,
+      "group": "diversify",
+      "title": "diversify + rerank + explain",
+      "request": {
+        "query": "hybrid",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "fusion": "weighted",
+        "fusion_alpha": 0.6,
+        "diversify": true
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 436,
+        "reported_latency_ms": 436,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9657709002494812,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 49,
+      "group": "ab",
+      "title": "experiment_id A/B",
+      "request": {
+        "query": "hybrid search",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "experiment_id": "demo-ab-hybrid-rerank"
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 20,
+        "client_latency_ms": 515,
+        "reported_latency_ms": 500,
+        "top_title": "Hybrid search architecture",
+        "top_score": 0.9997590184211731,
+        "total_lexical": 2,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": "rrf",
+        "facets": {},
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    },
+    {
+      "id": 50,
+      "group": "combo",
+      "title": "всё сразу",
+      "request": {
+        "query": "гибридный поиск и реранк",
+        "tenant_id": "550e8400-e29b-41d4-a716-446655440000",
+        "rerank": true,
+        "top_k": 10,
+        "timeout_ms": 1500,
+        "explain": true,
+        "user_id": "550e8400-e29b-41d4-a716-446655441001",
+        "fusion": "weighted",
+        "fusion_alpha": 0.7,
+        "facets": [
+          "tags",
+          "attributes.category"
+        ],
+        "personalize": true,
+        "diversify": true,
+        "diversify_lambda": 0.6,
+        "context": {
+          "device": "desktop",
+          "time_of_day": "afternoon"
+        }
+      },
+      "result": {
+        "status_code": 200,
+        "hits": 10,
+        "client_latency_ms": 578,
+        "reported_latency_ms": 561,
+        "top_title": "Настройка гибридного поиска",
+        "top_score": 0.9999256134033203,
+        "total_lexical": 0,
+        "total_vector": 28,
+        "degraded": false,
+        "partial": false,
+        "variant": null,
+        "facets": {
+          "tags": [
+            {
+              "value": "tech",
+              "count": 8
+            },
+            {
+              "value": "guide",
+              "count": 5
+            },
+            {
+              "value": "news",
+              "count": 3
+            },
+            {
+              "value": "ml",
+              "count": 3
+            },
+            {
+              "value": "rerank",
+              "count": 2
+            },
+            {
+              "value": "metrics",
+              "count": 2
+            },
+            {
+              "value": "hybrid",
+              "count": 2
+            },
+            {
+              "value": "infra",
+              "count": 2
+            },
+            {
+              "value": "redis",
+              "count": 1
+            },
+            {
+              "value": "reliability",
+              "count": 1
+            },
+            {
+              "value": "eval",
+              "count": 1
+            }
+          ]
+        },
+        "rerank_applied": true,
+        "rerank_degraded": false
+      }
+    }
+  ]
+}

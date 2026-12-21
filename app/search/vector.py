@@ -31,7 +31,7 @@ from app.search.exceptions import QdrantTimeoutError, QdrantUnavailableError
 from app.search.filters import SearchFilters
 
 SNIPPET_LENGTH = 200
-SEARCH_TIMEOUT_SECONDS = 0.1  # 100 ms hard budget on Qdrant round-trip
+SEARCH_TIMEOUT_SECONDS = 1.5  # 1.5 s hard budget on Qdrant round-trip
 
 
 class VectorHit(BaseModel):

@@ -7,6 +7,7 @@ via the ``degraded`` / ``partial`` flags, never via a 5xx.
 """
 
 import logging
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -47,11 +48,13 @@ ABTestingDep = Annotated[ABTestingService, Depends(get_ab_testing_service)]
 ShadowTrafficDep = Annotated["ShadowTrafficService", Depends(get_shadow_traffic_service)]
 
 
+@lru_cache
 def _get_embedding_service() -> EmbeddingService:
     """Lazy singleton for the embedding service."""
-    return EmbeddingService(config=settings.embedding)
+    return EmbeddingService(config=settings.embedding, cache=_get_embedding_cache())
 
 
+@lru_cache
 def _get_embedding_cache() -> EmbeddingCache:
     """Lazy singleton for the embedding cache."""
     from app.db.redis_client import get_redis_client
