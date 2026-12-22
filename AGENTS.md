@@ -100,6 +100,7 @@ Key entry points:
 | `analitics/ARCHITECT.md` | Source of truth (1642 lines). **Read only the §ref cited in code comments / prompts** — never the whole file. |
 | `analitics/BACKLOG.md` | Status tracking for P-xx / C-xx / PR-xx / IM-xx; update status after DoD. |
 | `analitics/PROD-PROMPTS.md` | Specs for Production-Ready tasks PR-01..PR-15. |
+| `analitics/PROD-STAGE-PROMPTS.md` | Production Stage hardening prompts PS-01..PS-20: security, tenant isolation, CI/e2e/chaos, PyPI/GHCR packaging, one-file installers. |
 | `analitics/MVP-PROMPTS.md` | Historical MVP phase (P-00..P-17); open only for bugfixes. |
 | `analitics/CRITICAL-PROMPTS.md` | Historical Critical phase (C-00..C-14); open only for bugfixes. |
 | `analitics/BUGFIXES-PROMPTS.md` | Post-review defect prompts. |

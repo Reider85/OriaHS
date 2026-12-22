@@ -570,6 +570,7 @@ uv run pytest                               # unit + integration + e2e
 | [`analitics/MVP-PROMPTS.md`](./analitics/MVP-PROMPTS.md) | Prompts P-00..P-17 |
 | [`analitics/CRITICAL-PROMPTS.md`](./analitics/CRITICAL-PROMPTS.md) | Prompts C-00..C-14 |
 | [`analitics/PROD-PROMPTS.md`](./analitics/PROD-PROMPTS.md) | Prompts PR-00..PR-15 |
+| [`analitics/PROD-STAGE-PROMPTS.md`](./analitics/PROD-STAGE-PROMPTS.md) | Production Stage hardening prompts PS-01..PS-20 (security, CI, PyPI/GHCR, installers) |
 | [`analitics/BUGFIXES-PROMPTS.md`](./analitics/BUGFIXES-PROMPTS.md) | Bugfix prompts |
 | [`docs/schema_drift.md`](./docs/schema_drift.md) | Schema drift contract (PR-14) |
 | [`C03_IMPLEMENTATION_REPORT.md`](./C03_IMPLEMENTATION_REPORT.md) | Circuit breaker report (C-03) |

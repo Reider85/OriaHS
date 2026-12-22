@@ -431,6 +431,7 @@ When changing the architecture or adding a component — update the correspondin
 | [`analitics/MVP-PROMPTS.md`](./analitics/MVP-PROMPTS.md) | Prompts P-00..P-17 | when adding a new MVP task (rare) |
 | [`analitics/CRITICAL-PROMPTS.md`](./analitics/CRITICAL-PROMPTS.md) | Prompts C-00..C-14 | when adding a new Critical task |
 | [`analitics/PROD-PROMPTS.md`](./analitics/PROD-PROMPTS.md) | Prompts PR-00..PR-15 | when adding a new Production-Ready task |
+| [`analitics/PROD-STAGE-PROMPTS.md`](./analitics/PROD-STAGE-PROMPTS.md) | Production Stage hardening prompts PS-01..PS-20 | when closing production-readiness gaps or release/distribution tasks |
 | [`analitics/BUGFIXES-PROMPTS.md`](./analitics/BUGFIXES-PROMPTS.md) | Bugfix prompts | for non-standard bugfixes |
 | [`README.md`](./README.md) | External overview | when changing features, stack, quick start |
 | [`AGENTS.md`](./AGENTS.md) | Guide for AI agents | when changing agent processes |
