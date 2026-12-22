@@ -31,6 +31,7 @@
 4. [Quick start](#4-quick-start)
 5. [Configuration model](#5-configuration-model)
 6. [Using the API: complete scenario guide](#6-using-the-api-complete-scenario-guide)
+   - [50 demo scenarios with Python examples](#67-50-demo-scenarios-with-python-examples)
 7. [Search features in detail](#7-search-features-in-detail)
 8. [Personalization, experiments, and diversification](#8-personalization-experiments-and-diversification)
 9. [Data quality: offline evaluation](#9-data-quality-offline-evaluation)
@@ -641,6 +642,589 @@ See [Known boundaries](#15-known-boundaries-and-current-limitations) for the cur
 | `GET /users/{user_id}/profile` | profile export endpoint; currently returns a placeholder structure rather than a populated profile |
 
 Personalization data is scoped by user IDs supplied by the caller. The delete endpoint is idempotent from the caller's perspective.
+
+### 6.7 50 demo scenarios with Python examples
+
+There is no separate versioned Python SDK: the stable integration contract is the HTTP API. The examples below use `httpx` directly, mirroring the 50 requests in [`scripts/demo_hybrid_search.py`](../scripts/demo_hybrid_search.py). Every scenario requests `rerank: true`, so run them against an API with `RERANK_ENABLED=true`, a provisioned cross-encoder (`RERANKER_MOCK_MODE=false`), and a closed circuit breaker. With mock mode or an open breaker, requests still succeed but `debug.rerank_applied` will be `false` and `debug.rerank_degraded` will be `true`.
+
+The corpus, clicks, and A/B experiment can be prepared by running `uv run python scripts/demo_hybrid_search.py` once (add `--skip-seed` on subsequent runs). The compact helpers below show the same preparation in code:
+
+```python
+import time
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+import httpx
+
+BASE_URL = "http://localhost:8000"
+TENANT_ID = "550e8400-e29b-41d4-a716-446655440000"
+DEMO_USER_ID = "550e8400-e29b-41d4-a716-446655441001"
+COLD_USER_ID = "550e8400-e29b-41d4-a716-446655449999"
+EXPERIMENT_ID = "demo-ab-hybrid-rerank"
+CREATED_AFTER = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+
+client = httpx.Client(base_url=BASE_URL, timeout=30.0)
+
+
+def search(query: str, **overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "query": query,
+        "tenant_id": TENANT_ID,
+        "rerank": True,
+        "top_k": 20,
+        "timeout_ms": 2000,
+        "explain": True,
+    }
+    body.update(overrides)
+    response = client.post("/search", json=body)
+    response.raise_for_status()
+    return response.json()
+
+
+def index_doc(external_ref: str, title: str, content: str, **fields: Any) -> str:
+    response = client.post(
+        "/index",
+        json={
+            "tenant_id": TENANT_ID,
+            "external_ref": external_ref,
+            "title": title,
+            "content": content,
+            **fields,
+        },
+    )
+    response.raise_for_status()
+    token = response.json()["wait_for_index_token"]
+    while True:
+        status_response = client.get(f"/index/status/{token}")
+        status_response.raise_for_status()
+        status = status_response.json()["status"]
+        if status in ("done", "dead"):
+            return status
+        time.sleep(1.0)
+
+
+def log_click(clicked_doc_id: str, position: int) -> None:
+    response = client.post(
+        "/search/click",
+        json={
+            "tenant_id": TENANT_ID,
+            "user_id": DEMO_USER_ID,
+            "query": "гибридный поиск",
+            "clicked_doc_id": clicked_doc_id,
+            "position": position,
+        },
+    )
+    response.raise_for_status()
+
+
+def create_demo_experiment() -> None:
+    response = client.post(
+        "/experiments",
+        json={
+            "experiment_id": EXPERIMENT_ID,
+            "description": "demo rrf vs weighted with rerank",
+            "variants": {
+                "rrf": {"fusion": "rrf", "rerank": True},
+                "weighted": {"fusion": "weighted", "fusion_alpha": 0.7, "rerank": True},
+            },
+            "weights": [0.5, 0.5],
+            "start_date": date.today().isoformat(),
+        },
+    )
+    if response.status_code != 409:
+        response.raise_for_status()
+```
+
+Seed at least one document with `index_doc("demo-doc-01", ...)` using the fields from `DOCS` in `scripts/demo_hybrid_search.py` (language, tags, attributes); the full 28-document corpus makes the demo results reproducible. Call `log_click(doc_id, position)` for the first three document IDs before scenarios 40, 44, and 50, and call `create_demo_experiment()` before scenario 49. Inspect `result["hits"]`, per-hit `debug`, and top-level `facets`, `variant`, `degraded`, and `partial` as noted under each scenario.
+
+#### Group 1: basic (scenarios 1–10)
+
+##### 1. RU точный термин
+
+Exact Russian term; check `hits` and per-hit lexical/vector ranks in `debug`.
+
+```python
+result = search("гибридный поиск", explain=True)
+```
+
+##### 2. EN точный термин
+
+Exact English phrase; useful for comparing exact lexical matching with semantic neighbours.
+
+```python
+result = search("qdrant configuration best practices", explain=True)
+```
+
+##### 3. смешанный RU/EN
+
+Mixed Russian/English query handled by the mixed-language and multilingual channels.
+
+```python
+result = search("гибридный hybrid search postgres")
+```
+
+##### 4. семантический парафраз
+
+Paraphrase with no exact keyword overlap; the vector channel should contribute candidates.
+
+```python
+result = search("как объединить текстовый и векторный поиск")
+```
+
+##### 5. опечатка (pg_trgm)
+
+Typo in `configuration`; trigram fuzzy matching should still find the document.
+
+```python
+result = search("qdrant configuraton best practices")
+```
+
+##### 6. одно слово
+
+Single-word query; demonstrates short-query adaptive K adjustment in `debug`.
+
+```python
+result = search("qdrant")
+```
+
+##### 7. длинный запрос (adaptive K)
+
+Long query; demonstrates long-query adaptive K adjustment in `debug`.
+
+```python
+result = search(
+    "опиши подробно как настроить гибридный поиск в постгресе и квантре "
+    "с перекрёстным реранжированием и проверкой качества на офлайн датасете"
+)
+```
+
+##### 8. цифры и версия
+
+Numeric tokens and product version are preserved by the lexical channel.
+
+```python
+result = search("PostgreSQL 16 vector extension")
+```
+
+##### 9. кириллица + латиница
+
+Cyrillic and Latin script in one query, including a technical English term.
+
+```python
+result = search("cross-encoder reranker для релевантности")
+```
+
+##### 10. запрос без результатов
+
+Out-of-vocabulary query returning an empty `hits` list without an error.
+
+```python
+result = search("zzzzqxxx несуществующий документ 999999", explain=True)
+```
+
+#### Group 2: fusion (scenarios 11–18)
+
+##### 11. RRF по умолчанию
+
+Explicit RRF fusion; `debug.fusion_strategy` is `"rrf"` and `fusion_alpha` is ignored.
+
+```python
+result = search("hybrid search architecture", fusion="rrf", explain=True)
+```
+
+##### 12. weighted alpha=0.0
+
+Pure vector weighting in weighted fusion.
+
+```python
+result = search("hybrid search", fusion="weighted", fusion_alpha=0.0, explain=True)
+```
+
+##### 13. weighted alpha=0.3
+
+Vector-dominant weighted fusion.
+
+```python
+result = search("hybrid search", fusion="weighted", fusion_alpha=0.3, explain=True)
+```
+
+##### 14. weighted alpha=0.5
+
+Balanced lexical/vector weighted fusion.
+
+```python
+result = search("hybrid search", fusion="weighted", fusion_alpha=0.5, explain=True)
+```
+
+##### 15. weighted alpha=1.0
+
+Pure lexical weighting in weighted fusion.
+
+```python
+result = search("hybrid search", fusion="weighted", fusion_alpha=1.0, explain=True)
+```
+
+##### 16. top_k=1
+
+Single returned hit; compare ranking and `debug` for the top candidate.
+
+```python
+result = search("reranker model", top_k=1, explain=True)
+```
+
+##### 17. top_k=5
+
+Small candidate window with explain metadata.
+
+```python
+result = search("reranker model", top_k=5, explain=True)
+```
+
+##### 18. top_k=50
+
+Large candidate window; reranking is capped by `SEARCH_K_RERANK`.
+
+```python
+result = search("reranker model", top_k=50)
+```
+
+#### Group 3: filters (scenarios 19–26)
+
+##### 19. language=ru
+
+Language pre-filter applied in both lexical SQL and Qdrant payload filters.
+
+```python
+result = search("поиск", filters={"language": ["ru"]}, explain=True)
+```
+
+##### 20. language=en
+
+English-only language pre-filter.
+
+```python
+result = search("search", filters={"language": ["en"]}, explain=True)
+```
+
+##### 21. tags_any=[guide]
+
+Any-of tag filter.
+
+```python
+result = search("fusion", filters={"tags_any": ["guide"]})
+```
+
+##### 22. tags_any=[news, tech]
+
+Any-of filter across two tags.
+
+```python
+result = search("observability", filters={"tags_any": ["news", "tech"]})
+```
+
+##### 23. attributes.category=AI
+
+JSON attribute filter on `category`.
+
+```python
+result = search("fusion", filters={"attributes": {"category": "AI"}}, explain=True)
+```
+
+##### 24. created_after
+
+Creation-time lower bound using the `CREATED_AFTER` constant from setup.
+
+```python
+result = search("pipeline", filters={"created_after": CREATED_AFTER})
+```
+
+##### 25. комбинированный фильтр
+
+Language, tags, and category filters combined.
+
+```python
+result = search(
+    "reranker",
+    filters={
+        "language": ["en"],
+        "tags_any": ["ml", "tech"],
+        "attributes": {"category": "ML"},
+    },
+    explain=True,
+)
+```
+
+##### 26. фильтр без совпадений
+
+Selective filter with no matching documents; empty `hits` is expected.
+
+```python
+result = search(
+    "search", filters={"attributes": {"category": "NoSuchCategory"}}, explain=True
+)
+```
+
+#### Group 4: rerank (scenarios 27–33)
+
+##### 27. rerank + explain
+
+Cross-encoder reranking with per-hit debug; check `debug.rerank_applied`.
+
+```python
+result = search("cross-encoder reranker", explain=True)
+```
+
+##### 28. rerank + weighted + explain
+
+Weighted fusion followed by reranking.
+
+```python
+result = search("weighted fusion", fusion="weighted", fusion_alpha=0.7, explain=True)
+```
+
+##### 29. rerank + top_k=5 + explain
+
+Reranking within a top-5 window.
+
+```python
+result = search("embedding models", top_k=5, explain=True)
+```
+
+##### 30. rerank + timeout_ms=50
+
+Very tight deadline; the response may be `partial: true` and/or `degraded: true`.
+
+```python
+result = search("hybrid search", timeout_ms=50, explain=True)
+```
+
+##### 31. rerank + timeout_ms=2000
+
+Relaxed deadline for the same query as scenario 30.
+
+```python
+result = search("hybrid search", timeout_ms=2000, explain=True)
+```
+
+##### 32. rerank + weighted alpha=0.8
+
+Lexical-heavy weighted fusion plus reranking.
+
+```python
+result = search("pushdown filters", fusion="weighted", fusion_alpha=0.8, explain=True)
+```
+
+##### 33. rerank + user_id (A/B)
+
+Passes `user_id` for sticky attribution; an active experiment also assigns `variant`.
+
+```python
+result = search("observability metrics", user_id=DEMO_USER_ID, explain=True)
+```
+
+#### Group 5: facets (scenarios 34–38)
+
+##### 34. facets=[tags]
+
+Tag facet buckets over top-K hits; check `result["facets"]["tags"]`.
+
+```python
+result = search("guide", facets=["tags"], facet_top_n=5)
+```
+
+##### 35. facets=[attributes.category]
+
+Category facet buckets over top-K hits.
+
+```python
+result = search("tech", facets=["attributes.category"])
+```
+
+##### 36. facets=[tags, attributes.category]
+
+Two facet fields computed in one request.
+
+```python
+result = search("infra", facets=["tags", "attributes.category"])
+```
+
+##### 37. facet_top_n=3
+
+Caps the number of buckets per facet field.
+
+```python
+result = search("docs", facets=["tags"], facet_top_n=3)
+```
+
+##### 38. facets + фильтр
+
+Facets combined with a language pre-filter and explain metadata.
+
+```python
+result = search(
+    "search",
+    filters={"language": ["en"]},
+    facets=["attributes.category"],
+    explain=True,
+)
+```
+
+#### Group 6: personalization (scenarios 39–44)
+
+##### 39. personalize, холодный старт
+
+Fresh `COLD_USER_ID` with no profile; check `personalization.cold_start` in `debug`.
+
+```python
+result = search(
+    "hybrid search",
+    user_id=COLD_USER_ID,
+    personalize=True,
+    explain=True,
+)
+```
+
+##### 40. personalize, после кликов
+
+`DEMO_USER_ID` after `log_click` calls; check `personalization` metadata in `debug`.
+
+```python
+result = search(
+    "hybrid search", user_id=DEMO_USER_ID, personalize=True, explain=True
+)
+```
+
+##### 41. context.device=mobile
+
+Contextual profile selected by `device`.
+
+```python
+result = search(
+    "search",
+    user_id=DEMO_USER_ID,
+    personalize=True,
+    context={"device": "mobile"},
+)
+```
+
+##### 42. context.time_of_day=evening
+
+Contextual profile selected by `time_of_day`.
+
+```python
+result = search(
+    "search",
+    user_id=DEMO_USER_ID,
+    personalize=True,
+    context={"time_of_day": "evening"},
+)
+```
+
+##### 43. context.session_id
+
+Session profile has priority over `device` in the context key.
+
+```python
+result = search(
+    "search",
+    user_id=DEMO_USER_ID,
+    personalize=True,
+    context={"device": "desktop", "session_id": "demo-session-1"},
+)
+```
+
+##### 44. personalize + context + diversify
+
+Personalization, contextual profile, and MMR diversification combined.
+
+```python
+result = search(
+    "hybrid search",
+    user_id=DEMO_USER_ID,
+    personalize=True,
+    diversify=True,
+    context={"device": "tablet", "time_of_day": "morning"},
+    explain=True,
+)
+```
+
+#### Group 7: diversify (scenarios 45–48)
+
+##### 45. diversify lambda по умолчанию
+
+MMR with configured `MMR_DEFAULT_LAMBDA`; check `debug` for MMR fields.
+
+```python
+result = search("search", diversify=True, explain=True)
+```
+
+##### 46. diversify lambda=0.2
+
+Low lambda favours diversity over relevance.
+
+```python
+result = search("search", diversify=True, diversify_lambda=0.2, explain=True)
+```
+
+##### 47. diversify lambda=0.9
+
+High lambda favours relevance over diversity.
+
+```python
+result = search("search", diversify=True, diversify_lambda=0.9, explain=True)
+```
+
+##### 48. diversify + rerank + explain
+
+MMR combined with weighted fusion and reranking.
+
+```python
+result = search(
+    "hybrid",
+    fusion="weighted",
+    fusion_alpha=0.6,
+    diversify=True,
+    explain=True,
+)
+```
+
+#### Group 8: ab (scenario 49)
+
+##### 49. experiment_id A/B
+
+Requires `create_demo_experiment()`; check the sticky `variant` in the response.
+
+```python
+result = search(
+    "hybrid search",
+    user_id=DEMO_USER_ID,
+    experiment_id=EXPERIMENT_ID,
+    explain=True,
+)
+```
+
+#### Group 9: combo (scenario 50)
+
+##### 50. всё сразу
+
+All features in one request: weighted fusion, facets, personalization, MMR, context, and rerank.
+
+```python
+result = search(
+    "гибридный поиск и реранк",
+    user_id=DEMO_USER_ID,
+    fusion="weighted",
+    fusion_alpha=0.7,
+    facets=["tags", "attributes.category"],
+    personalize=True,
+    diversify=True,
+    diversify_lambda=0.6,
+    context={"device": "desktop", "time_of_day": "afternoon"},
+    top_k=10,
+    timeout_ms=1500,
+    explain=True,
+)
+```
 
 ---
 
