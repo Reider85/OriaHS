@@ -15,6 +15,7 @@ import logging as stdlib_logging
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import structlog
 from opentelemetry import trace
@@ -22,15 +23,81 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExport
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.sdk.resources import SERVICE_NAME, Resource
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
+from opentelemetry.sdk.trace import Span as SDKSpan
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from opentelemetry.trace import Span, Tracer
 
 from app.config import FeatureFlags, TracingConfig
+from app.observability.logging import _redact_processor
 from app.observability.metrics import CountingSpanExporter
+from app.utils.pii import REDACTED, is_sensitive_key, redact_value
 
 logger = logging.getLogger(__name__)
+
+_URL_ATTRIBUTES: frozenset[str] = frozenset({"http.url", "http.target", "url.full", "url.path"})
+
+
+def _sanitize_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
+    """Resolve lazy attribute values and strip PII/secret attributes (PS-03)."""
+    safe: dict[str, Any] = {}
+    for key, value in attributes.items():
+        if is_sensitive_key(key):
+            continue
+        resolved = value() if callable(value) else value
+        safe[key] = redact_value(resolved)
+    return safe
+
+
+def _strip_url_query(value: Any) -> Any:
+    """Remove query parameters from URL-like span attributes."""
+    if not isinstance(value, str):
+        return value
+    if "?" not in value:
+        return value
+    parts = urlsplit(value)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
+
+
+def _sanitize_span(span: Any) -> None:
+    """Scrub PII and URL query strings from an existing OTel span (PS-03).
+
+    Mutates the underlying attribute dict directly: ``set_attribute`` is a
+    no-op after ``Span.end()`` sets the end timestamp (i.e. inside ``on_end``).
+    """
+    # OTel SDK exposes attributes as a read-only mappingproxy over
+    # ``span._attributes._dict``; mutate the backing dict directly.
+    bounded = getattr(span, "_attributes", None)
+    raw_dict = getattr(bounded, "_dict", bounded)
+    if not isinstance(raw_dict, MutableMapping):
+        return
+    for key, value in list(raw_dict.items()):
+        if is_sensitive_key(key):
+            raw_dict[key] = REDACTED
+        elif key in _URL_ATTRIBUTES:
+            raw_dict[key] = _strip_url_query(value)
+
+
+class _PIISafeSpanProcessor(SpanProcessor):
+    """Wrap another processor so no exported span carries raw PII (PS-03)."""
+
+    def __init__(self, wrapped: SpanProcessor) -> None:
+        self._wrapped = wrapped
+
+    def on_start(self, span: SDKSpan, parent_context: Any = None) -> None:
+        _sanitize_span(span)
+        self._wrapped.on_start(span, parent_context)
+
+    def on_end(self, span: ReadableSpan) -> None:
+        _sanitize_span(span)
+        self._wrapped.on_end(span)
+
+    def shutdown(self) -> None:
+        self._wrapped.shutdown()
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return self._wrapped.force_flush(timeout_millis)
 
 
 def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) -> None:
@@ -71,9 +138,11 @@ def setup_tracing(app: Any, config: TracingConfig, feature_flags: FeatureFlags) 
     # Wrap exporter with Prometheus metrics counter
     counting_exporter = CountingSpanExporter(base_exporter, job_name=config.service_name)
 
-    span_processor = BatchSpanProcessor(
-        counting_exporter,
-        export_timeout_millis=config.export_interval_ms,
+    span_processor = _PIISafeSpanProcessor(
+        BatchSpanProcessor(
+            counting_exporter,
+            export_timeout_millis=config.export_interval_ms,
+        )
     )
     provider.add_span_processor(span_processor)
 
@@ -135,7 +204,8 @@ def span(tracer: Tracer, name: str, attributes: dict[str, Any] | None = None) ->
     Span
         The created span (active context).
     """
-    with tracer.start_as_current_span(name, attributes=attributes or {}) as span:
+    safe_attributes = _sanitize_attributes(attributes or {})
+    with tracer.start_as_current_span(name, attributes=safe_attributes) as span:
         yield span
 
 
@@ -209,6 +279,7 @@ def _setup_logging_handler() -> None:
             structlog.processors.TimeStamper(fmt="iso"),
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            _redact_processor,  # Mask PII before JSON and OTel log export (PS-03)
             otel_log_processor,  # Add OTel processor
             structlog.processors.JSONRenderer(),  # Keep JSON output
         ],
@@ -222,8 +293,8 @@ def _setup_logging_handler() -> None:
 
 
 __all__ = [
-    "setup_tracing",
     "get_tracer",
-    "span",
     "hash_user_id",
+    "setup_tracing",
+    "span",
 ]

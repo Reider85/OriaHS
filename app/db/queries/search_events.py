@@ -4,8 +4,9 @@ Search events partitioning and archiving: daily partitions, S3 Parquet export,
 and partition management. All functions use raw SQL for consistency and performance.
 """
 
-import hashlib
+import io
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -22,8 +23,33 @@ if TYPE_CHECKING:
 from app.config import SearchEventsConfig
 from app.db.queries.base import BaseQueries
 from app.observability import metrics
+from app.utils.pii import hash_query
 
 logger = logging.getLogger(__name__)
+
+_PARTITION_NAME_RE = re.compile(r"^search_events_[0-9]{8}$")
+
+
+def _validate_partition_name(partition_name: str) -> str:
+    """Validate a partition identifier before interpolating it into DDL."""
+    if not _PARTITION_NAME_RE.fullmatch(partition_name):
+        raise ValueError(f"Invalid partition name: {partition_name!r}")
+    return partition_name
+
+
+def select_expired_partitions(
+    partitions: list[tuple[str, datetime]],
+    days: int,
+    *,
+    now: datetime | None = None,
+) -> list[str]:
+    """Return daily partition names whose upper bound is older than *days*."""
+    cutoff_date = (now or datetime.now()) - timedelta(days=days)
+    return [
+        _validate_partition_name(name)
+        for name, upper_bound in partitions
+        if upper_bound < cutoff_date and _PARTITION_NAME_RE.fullmatch(name)
+    ]
 
 
 class SearchEventQueries(BaseQueries):
@@ -63,10 +89,9 @@ class SearchEventQueries(BaseQueries):
         Returns:
             Inserted event ID
         """
-        # Hash query text if PII protection is enabled
+        # Keyed HMAC of query text when PII protection is enabled (PS-03)
         if self.config.hash_query_text:
-            query_hash = hashlib.sha256(query_text.encode()).hexdigest()
-            query_text = f"sha256:{query_hash}"
+            query_text = hash_query(query_text, self.config.pii_hash_key)
 
         # Insert into the appropriate partition (handled by PostgreSQL automatically)
         result = await session.execute(
@@ -126,10 +151,9 @@ class SearchEventQueries(BaseQueries):
             experiment_id: A/B test experiment ID (optional)
             variant: Recomputed A/B variant name (optional, PR-03)
         """
-        # Hash query text if PII protection is enabled
+        # Keyed HMAC of query text when PII protection is enabled (PS-03)
         if self.config.hash_query_text:
-            query_hash = hashlib.sha256(query_text.encode()).hexdigest()
-            query_text = f"sha256:{query_hash}"
+            query_text = hash_query(query_text, self.config.pii_hash_key)
 
         # Set statement timeout for click inserts (performance optimization)
         await session.execute(
@@ -174,6 +198,7 @@ class SearchEventQueries(BaseQueries):
             Partition name (e.g., "search_events_20241220")
         """
         partition_name = f"search_events_{date.strftime('%Y%m%d')}"
+        _validate_partition_name(partition_name)
 
         await session.execute(
             text(
@@ -261,20 +286,10 @@ class SearchEventQueries(BaseQueries):
         Returns:
             List of dropped partition names
         """
-        if now is None:
-            now = datetime.now()
-
-        cutoff_date = now - timedelta(days=days)
-
-        # Get partitions older than cutoff
         partitions = await self.list_partitions(session)
-        dropped_partitions = []
-
-        for partition_name, upper_bound in partitions:
-            if upper_bound < cutoff_date:
-                await session.execute(text(f"DROP TABLE {partition_name}"))
-                dropped_partitions.append(partition_name)
-                metrics.search_events_partitions_dropped_total.inc()
+        dropped_partitions = select_expired_partitions(partitions, days, now=now)
+        for partition_name in dropped_partitions:
+            await self.drop_partition(session, partition_name)
 
         return dropped_partitions
 
@@ -291,6 +306,8 @@ class SearchEventQueries(BaseQueries):
         Returns:
             S3 key (e.g., "search-events/20241220.parquet")
         """
+        _validate_partition_name(partition_name)
+
         # Query all data from the partition
         result = await session.execute(text(f"SELECT * FROM {partition_name}"))
         rows = result.fetchall()
@@ -322,11 +339,19 @@ class SearchEventQueries(BaseQueries):
         # Convert rows to list of dictionaries
         records = []
         for row in rows:
+            # Defense-in-depth: hash any legacy raw query_text before it leaves PG (PS-03).
+            query_value = row.query_text
+            if (
+                self.config.hash_query_text
+                and query_value
+                and not str(query_value).startswith("sha256:")
+            ):
+                query_value = hash_query(str(query_value), self.config.pii_hash_key)
             record = {
                 "id": row.id,
                 "user_id": str(row.user_id) if row.user_id else None,
                 "tenant_id": str(row.tenant_id),
-                "query_text": row.query_text,
+                "query_text": query_value,
                 "query_lang": row.query_lang,
                 "top_doc_ids": [str(doc_id) for doc_id in row.top_doc_ids]
                 if row.top_doc_ids
@@ -345,8 +370,6 @@ class SearchEventQueries(BaseQueries):
         table = Table.from_pylist(records, schema=arrow_schema)
 
         # Write to Parquet in memory
-        import io
-
         parquet_buffer = io.BytesIO()
         pq.write_table(table, parquet_buffer)
         parquet_bytes = parquet_buffer.getvalue()
@@ -388,9 +411,8 @@ class SearchEventQueries(BaseQueries):
             session: Async session
             partition_name: Partition name to drop
         """
-        # Guard against dropping the default partition
-        if partition_name == "search_events_default":
-            raise ValueError("Cannot drop the default partition")
+        # Guard against dropping the default partition or arbitrary identifiers
+        _validate_partition_name(partition_name)
 
         await session.execute(text(f"DROP TABLE {partition_name}"))
         metrics.search_events_partitions_dropped_total.inc()

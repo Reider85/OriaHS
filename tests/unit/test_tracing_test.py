@@ -23,6 +23,7 @@ from app.config import FeatureFlags, RerankerConfig, TracingConfig
 from app.observability import metrics
 from app.observability.tracing import (
     CountingSpanExporter,
+    _PIISafeSpanProcessor,
     hash_user_id,
     setup_tracing,
     span,
@@ -352,3 +353,57 @@ class TestTracingIntegration:
             assert span_obj.attributes["float"] == 3.14
             assert span_obj.attributes["bool"] is True
             assert span_obj.attributes["none"] is None
+
+
+class TestTracingPIIRedaction:
+    """Spans must never carry raw query, content or secrets (PS-03)."""
+
+    def test_span_strips_sensitive_attributes_and_resolves_callables(self):
+        provider = TracerProvider()
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        tracer = provider.get_tracer("test.privacy")
+
+        with span(
+            tracer,
+            "search.request",
+            attributes={
+                "query": "секретный запрос",
+                "query_text": "секретный запрос",
+                "content": "private document body",
+                "authorization": "Bearer secret",
+                "query_len": 17,
+                "query_lang": "ru",
+                "query_hash": "sha256:deadbeef",
+                "cold_start": lambda: True,
+            },
+        ):
+            pass
+
+        attrs = exporter.get_finished_spans()[0].attributes or {}
+        assert "query" not in attrs
+        assert "query_text" not in attrs
+        assert "content" not in attrs
+        assert "authorization" not in attrs
+        assert attrs["query_len"] == 17
+        assert attrs["query_lang"] == "ru"
+        assert attrs["query_hash"] == "sha256:deadbeef"
+        assert attrs["cold_start"] is True
+        assert "секретный запрос" not in str(attrs)
+
+    def test_safe_span_processor_scrubs_url_and_late_attributes(self):
+        provider = TracerProvider()
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(_PIISafeSpanProcessor(SimpleSpanProcessor(exporter)))
+        tracer = provider.get_tracer("test.privacy")
+
+        with tracer.start_as_current_span(
+            "http.request",
+            attributes={"http.url": "http://localhost/search?q=секретный+запрос"},
+        ) as span_obj:
+            span_obj.set_attribute("query", "секретный запрос")
+
+        attrs = exporter.get_finished_spans()[0].attributes or {}
+        assert attrs["http.url"] == "http://localhost/search"
+        assert attrs["query"] == "[REDACTED]"
+        assert "секретный" not in str(attrs)

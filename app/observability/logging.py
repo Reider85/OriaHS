@@ -15,15 +15,60 @@ import contextvars
 import json
 import logging
 import sys
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
+from types import TracebackType
 from typing import Any
 
 import structlog
 
+from app.utils.pii import redact_event_dict, redact_log_record
+
 request_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 tenant_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("tenant_id", default="")
 trace_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="")
+
+
+def _redact_processor(
+    logger: Any, method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Structlog processor masking PII and secrets (PS-03)."""
+    return redact_event_dict(event_dict)
+
+
+class _PIIRedactionFilter(logging.Filter):
+    """Stdlib logging filter masking PII and secrets in LogRecords (PS-03)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        redact_log_record(record)
+        return True
+
+
+_original_make_record = logging.Logger.makeRecord
+_record_hook_installed = False
+
+
+def _redacting_make_record(
+    self: logging.Logger,
+    name: str,
+    level: int,
+    fn: str,
+    lno: int,
+    msg: object,
+    args: tuple[object, ...] | Mapping[str, object],
+    exc_info: tuple[type[BaseException], BaseException, TracebackType | None]
+    | tuple[None, None, None]
+    | None,
+    func: str | None = None,
+    extra: Mapping[str, object] | None = None,
+    sinfo: str | None = None,
+) -> logging.LogRecord:
+    """Redact stdlib LogRecords after extras are attached and before any handler sees them."""
+    record = _original_make_record(
+        self, name, level, fn, lno, msg, args, exc_info, func, extra, sinfo
+    )
+    redact_log_record(record)
+    return record
 
 
 def _json_renderer(logger: Any, method_name: str, event_dict: MutableMapping[str, Any]) -> str:
@@ -55,12 +100,24 @@ def setup_logging(level: str = "INFO") -> None:
 
     Call once at application startup (``create_app()`` or CLI ``__main__``).
     """
+    # Most application modules use stdlib logging.getLogger. Filters on the
+    # root logger do not see records propagated from children, so install an
+    # idempotent makeRecord hook that redacts after extras are attached (PS-03).
+    global _record_hook_installed
+    if not _record_hook_installed:
+        logging.Logger.makeRecord = _redacting_make_record  # type: ignore[method-assign]
+        _record_hook_installed = True
+    root_logger = logging.getLogger()
+    if not any(isinstance(f, _PIIRedactionFilter) for f in root_logger.filters):
+        root_logger.addFilter(_PIIRedactionFilter())
+
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
             structlog.processors.TimeStamper(fmt="iso"),
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            _redact_processor,
             _json_renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(

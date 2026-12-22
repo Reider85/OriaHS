@@ -57,6 +57,9 @@ x-app-base: &app-base
     ENVIRONMENT: ${ENVIRONMENT:-dev}
     DEBUG: ${DEBUG:-false}
     METRICS_TOKEN: ${METRICS_TOKEN:-}
+    # PS-03: PII hash key for search_events (set a random >=32-char secret in prod .env)
+    PII_HASH_KEY: ${PII_HASH_KEY:-}
+    SEARCH_EVENTS_HASH_QUERY_TEXT: ${SEARCH_EVENTS_HASH_QUERY_TEXT:-true}
   volumes:
     # Кэш моделей (BAAI/bge-m3, bge-reranker-v2-m3) переживает пересборку
     # образа и не скачивается заново при каждом `up`.

@@ -12,6 +12,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.config import settings
+from app.utils.pii import hash_query
+
 
 @pytest.fixture
 def session_factory(engine):
@@ -48,8 +51,6 @@ async def test_log_click_event(wired_app, session_factory) -> None:
         "position": 1,
         "experiment_id": "test-experiment",
     }
-    from app.config import settings
-
     with patch.object(settings.feature_flags, "personalization_enabled", False):
         resp = await client.post("/search/click", json=click_body)
     assert resp.status_code == 200
@@ -66,7 +67,7 @@ async def test_log_click_event(wired_app, session_factory) -> None:
         )
         row = result.fetchone()
         assert row is not None
-        assert row.query_text == "test query"
+        assert row.query_text == hash_query("test query", settings.search_events.pii_hash_key)
         assert row.position == 1
         assert row.experiment_id == "test-experiment"
 
@@ -109,7 +110,7 @@ async def test_log_click_event_no_user(wired_app, session_factory) -> None:
         row = result.fetchone()
         assert row is not None
         assert row.user_id is None
-        assert row.query_text == "test query 2"
+        assert row.query_text == hash_query("test query 2", settings.search_events.pii_hash_key)
         assert row.position == 2
 
 
@@ -249,7 +250,7 @@ async def test_search_event_logging_integration(wired_app, session_factory) -> N
         await asyncio.sleep(0.2)
 
     assert row is not None
-    assert row.query_text == "search test"
+    assert row.query_text == hash_query("search test", settings.search_events.pii_hash_key)
     assert row.tenant_id == uuid.UUID(tenant_id)
     assert row.top_doc_ids is not None
     assert len(row.top_doc_ids) > 0

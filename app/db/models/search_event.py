@@ -59,6 +59,7 @@ class SearchEvent(Base):
     )
 
     def __repr__(self) -> str:
+        # Never expose raw query text (PII) in logs or tracebacks (PS-03).
         return (
-            f"SearchEvent(id={self.id}, user_id={self.user_id}, query='{self.query_text[:50]}...')"
+            f"SearchEvent(id={self.id}, user_id={self.user_id}, query_len={len(self.query_text)})"
         )

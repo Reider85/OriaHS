@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -254,10 +254,23 @@ class MigrationConfig(BaseSettings):
     stable_days: int = 7
 
 
-class SearchEventsConfig(BaseSettings):
-    """Search events partitioning and S3 archive configuration."""
+DEV_PII_HASH_KEY = "dev-only-insecure-pii-hash-key-change-me"
 
-    model_config = SettingsConfigDict(env_prefix="SEARCH_EVENTS_", env_file=".env", extra="ignore")
+
+class SearchEventsConfig(BaseSettings):
+    """Search events partitioning, S3 archive and PII protection (PS-03).
+
+    Raw search queries are PII: ``hash_query_text`` is enabled by default and
+    ``pii_hash_key`` feeds the keyed HMAC-SHA256 digest. Both must be explicitly
+    secured in production (``validate_prod`` fails fast on startup otherwise).
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="SEARCH_EVENTS_",
+        env_file=".env",
+        extra="ignore",
+        populate_by_name=True,
+    )
 
     # S3/MinIO configuration for Parquet archive
     s3_endpoint_url: str = "http://minio:9000"
@@ -270,11 +283,25 @@ class SearchEventsConfig(BaseSettings):
     partition_ahead_days: int = 7
     migration_partition_days: int = 30
 
-    # PII protection
-    hash_query_text: bool = False
+    # PII protection (PS-03): accepts PII_HASH_KEY or SEARCH_EVENTS_PII_HASH_KEY
+    hash_query_text: bool = True
+    pii_hash_key: SecretStr = Field(
+        default=SecretStr(DEV_PII_HASH_KEY),
+        validation_alias=AliasChoices("PII_HASH_KEY", "SEARCH_EVENTS_PII_HASH_KEY"),
+    )
 
     # Performance
     click_statement_timeout_ms: int = 100
+
+    def validate_prod(self, *, environment: str) -> None:
+        """Reject unsafe PII configuration for production (PS-03, PS-16)."""
+        if environment.lower() not in {"prod", "production"}:
+            return
+        if not self.hash_query_text:
+            raise RuntimeError("SEARCH_EVENTS_HASH_QUERY_TEXT must be true in production")
+        key = self.pii_hash_key.get_secret_value()
+        if not key or key == DEV_PII_HASH_KEY or len(key) < 32:
+            raise RuntimeError("PII_HASH_KEY must be explicitly set (>=32 chars) in production")
 
 
 class ShadowTrafficConfig(BaseSettings):
@@ -536,6 +563,7 @@ class AppConfig(BaseSettings):
         """Reject unsafe production configuration at startup (PS-01, PS-02, PS-16)."""
         self.auth.validate_prod(environment=self.environment)
         self.security.validate_prod(environment=self.environment, debug=self.debug)
+        self.search_events.validate_prod(environment=self.environment)
 
 
 @lru_cache
