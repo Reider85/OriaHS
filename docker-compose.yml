@@ -55,7 +55,8 @@ x-app-base: &app-base
     HF_HOME: /cache/huggingface
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ENVIRONMENT: ${ENVIRONMENT:-dev}
-    DEBUG: ${DEBUG:-true}
+    DEBUG: ${DEBUG:-false}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
   volumes:
     # Кэш моделей (BAAI/bge-m3, bge-reranker-v2-m3) переживает пересборку
     # образа и не скачивается заново при каждом `up`.
@@ -125,6 +126,9 @@ services:
   prometheus:
     image: prom/prometheus:v2.54.1
     container_name: oriahs-prometheus
+    environment:
+      # Prometheus подставляет ${METRICS_TOKEN} в prometheus.yml из env контейнера.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus

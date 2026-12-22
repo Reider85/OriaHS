@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import AuthContext, AuthContextDep, assert_tenant_access, resolve_tenant
+from app.api.middleware.security import enforce_rate_limit
 from app.api.schemas import IndexRequest, IndexResponse, IndexStatusResponse
 from app.db.queries import documents, outbox
 from app.db.redis_client import get_redis_client
@@ -46,7 +47,7 @@ RedisDep = Annotated[aioredis.Redis, Depends(get_redis_client)]
 ThrottleDep = Annotated[OutboxThrottle, Depends(get_throttle_service)]
 
 
-@router.post("", response_model=IndexResponse)
+@router.post("", response_model=IndexResponse, dependencies=[Depends(enforce_rate_limit)])
 async def index_document(
     req: IndexRequest,
     session: SessionDep,
@@ -78,7 +79,9 @@ async def _ensure_document_access(
     assert_tenant_access(auth, doc.tenant_id)
 
 
-@router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{doc_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(enforce_rate_limit)]
+)
 async def delete_document(
     doc_id: UUID,
     session: SessionDep,

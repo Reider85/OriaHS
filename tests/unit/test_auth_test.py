@@ -20,7 +20,7 @@ from app.api.auth import (
     require_admin,
     resolve_tenant,
 )
-from app.config import DEV_KEY_PEPPER, AuthConfig
+from app.config import DEV_KEY_PEPPER, AuthConfig, SecurityConfig
 from app.db.queries import api_keys
 from app.main import create_app
 
@@ -390,19 +390,24 @@ class TestProdStartupGuard:
         import app.main as main_module
 
         unsafe = AuthConfig(enabled=False)
-        monkeypatch.setattr(
-            main_module,
-            "settings",
-            SimpleNamespace(
-                app_name="OriaHS",
-                debug=False,
-                environment="prod",
-                auth=unsafe,
-                reranker=SimpleNamespace(warmup=False),
-                observability=SimpleNamespace(log_level="INFO", metrics_path="/metrics"),
-                tracing=SimpleNamespace(),
-                feature_flags=SimpleNamespace(),
+        fake_settings = SimpleNamespace(
+            app_name="OriaHS",
+            debug=False,
+            environment="prod",
+            api_docs_enabled=True,
+            auth=unsafe,
+            security=SecurityConfig(metrics_token="test-token"),
+            reranker=SimpleNamespace(warmup=False),
+            observability=SimpleNamespace(log_level="INFO", metrics_path="/metrics"),
+            tracing=SimpleNamespace(),
+            feature_flags=SimpleNamespace(),
+        )
+        fake_settings.validate_prod = lambda: (
+            fake_settings.auth.validate_prod(environment=fake_settings.environment),
+            fake_settings.security.validate_prod(
+                environment=fake_settings.environment, debug=fake_settings.debug
             ),
         )
+        monkeypatch.setattr(main_module, "settings", fake_settings)
         with pytest.raises(RuntimeError, match="AUTH_ENABLED"):
             main_module.create_app()

@@ -477,6 +477,16 @@ The phase is triggered by signals (`> 10M` documents, `> 10k` RPS, `> 4 weeks of
 
 Source: `app/observability/metrics.py`.
 
+### API hardening (PS-02)
+
+- **CORS**: только явный allowlist `CORS_ORIGINS` (JSON-массив); `"*"` запрещён в `prod`, `CORS_ALLOW_CREDENTIALS=true` работает только с явным списком origin.
+- **Security headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: no-store` для API-ответов, `Strict-Transport-Security` при `TLS_ENABLED=true`.
+- **Лимит тела**: `MAX_REQUEST_BODY_BYTES=1048576` (проверка `Content-Length` + потоковый лимит) → `413`.
+- **Rate limiting**: общий Redis token bucket (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`, `RATE_LIMIT_FAIL_OPEN`) для `/search`, `/search/click`, `/index`; ключ — `(route, tenant_id/key_id)` после аутентификации. Ответ `429` содержит `Retry-After` и `X-RateLimit-*`. `/health/live`, `/health/ready`, `/metrics` не ограничены. При недоступном Redis по умолчанию запросы пропускаются (`fail-open`) с метрикой `rate_limiter_failures_total`; `RATE_LIMIT_FAIL_OPEN=false` возвращает `503`.
+- **Ошибки**: единый формат `{"detail": "...", "request_id": "..."}`; текст исключений и traceback клиенту не отдаются.
+- **`/metrics`**: опционально защищён `METRICS_TOKEN` (`Authorization: Bearer <token>` или `X-Metrics-Token`); в `prod` токен обязателен, Prometheus передаёт его через `${METRICS_TOKEN}`. Дополнительно рекомендуется ограничить доступ к `/metrics` на уровне сети (внутренняя сеть / firewall / ingress).
+- **Документация**: `/docs`, `/redoc`, `/openapi.json` отключаются флагом `API_DOCS_ENABLED=false`.
+
 ### Grafana dashboards (8)
 
 - 4 MVP: throughput, latency, error rate, outbox lag.

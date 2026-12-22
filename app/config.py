@@ -5,10 +5,12 @@ All environment-dependent parameters live here — no hardcoding anywhere else.
 Priority: OS environment > .env file.
 """
 
-from functools import lru_cache
-from typing import Annotated
+from __future__ import annotations
 
-from pydantic import Field
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -402,6 +404,59 @@ class AuthConfig(BaseSettings):
             raise RuntimeError("AUTH_KEY_PEPPER must be explicitly set (>=32 chars) in production")
 
 
+class SecurityConfig(BaseSettings):
+    """API hardening settings: CORS, body limit, rate limiting, headers (PS-02).
+
+    All knobs are env-driven with no prefix (e.g. ``CORS_ORIGINS``,
+    ``RATE_LIMIT_RPS``). ``CORS_ORIGINS`` is an explicit allowlist — a wildcard
+    is rejected in production and never combined with credentials.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="", env_file=".env", extra="ignore")
+
+    cors_origins: list[str] = []
+    cors_allow_credentials: bool = False
+    cors_allow_methods: list[str] = ["GET", "POST", "DELETE", "OPTIONS"]
+    cors_allow_headers: list[str] = [
+        "Accept",
+        "Authorization",
+        "Content-Type",
+        "X-API-Key",
+        "X-Request-ID",
+    ]
+    cors_max_age: int = Field(default=600, ge=0)
+
+    max_request_body_bytes: int = Field(default=1_048_576, ge=1)
+
+    rate_limit_enabled: bool = True
+    rate_limit_rps: float = Field(default=100.0, gt=0.0)
+    rate_limit_burst: int = Field(default=200, ge=1)
+    rate_limit_fail_open: bool = True
+
+    tls_enabled: bool = False
+    hsts_max_age_seconds: int = Field(default=31_536_000, ge=0)
+    metrics_token: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_cors(self) -> SecurityConfig:
+        if self.cors_allow_credentials and (not self.cors_origins or "*" in self.cors_origins):
+            raise ValueError("CORS_ALLOW_CREDENTIALS requires an explicit CORS_ORIGINS list")
+        return self
+
+    def validate_prod(self, *, environment: str, debug: bool) -> None:
+        """Reject unsafe API-hardening configuration for production (PS-16)."""
+        if environment.lower() not in {"prod", "production"}:
+            return
+        if debug:
+            raise RuntimeError("DEBUG must be false in production")
+        if "*" in self.cors_origins:
+            raise RuntimeError("CORS_ORIGINS must not contain '*' in production")
+        if self.cors_allow_credentials and (not self.cors_origins or "*" in self.cors_origins):
+            raise RuntimeError("CORS_ALLOW_CREDENTIALS requires an explicit CORS_ORIGINS list")
+        if not self.metrics_token:
+            raise RuntimeError("METRICS_TOKEN must be set in production")
+
+
 class FeatureFlags(BaseSettings):
     """Feature flags for Critical and Production-Ready phase components (ARCHITECT §17.2)."""
 
@@ -439,8 +494,9 @@ class AppConfig(BaseSettings):
     )
 
     app_name: str = "OriaHS"
-    environment: str = "dev"
-    debug: bool = True
+    environment: Literal["dev", "staging", "prod"] = "dev"
+    debug: bool = False
+    api_docs_enabled: bool = True
     log_level: str = "INFO"
     api_port: int = 8000
 
@@ -473,7 +529,13 @@ class AppConfig(BaseSettings):
     negative_cache: Annotated[NegativeCacheConfig, Field(default_factory=NegativeCacheConfig)]
     mmr: Annotated[MMRConfig, Field(default_factory=MMRConfig)]
     auth: Annotated[AuthConfig, Field(default_factory=AuthConfig)]
+    security: Annotated[SecurityConfig, Field(default_factory=SecurityConfig)]
     feature_flags: Annotated[FeatureFlags, Field(default_factory=FeatureFlags)]
+
+    def validate_prod(self) -> None:
+        """Reject unsafe production configuration at startup (PS-01, PS-02, PS-16)."""
+        self.auth.validate_prod(environment=self.environment)
+        self.security.validate_prod(environment=self.environment, debug=self.debug)
 
 
 @lru_cache

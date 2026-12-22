@@ -21,6 +21,10 @@ scrape_configs:
   # Именно эти series читают mvp-*/critical-* дашборды.
   - job_name: oriahs-api
     metrics_path: /metrics
+    # PS-02: /metrics защищён METRICS_TOKEN (пустой в dev — scrape без токена).
+    authorization:
+      type: Bearer
+      credentials: ${METRICS_TOKEN:-}
     static_configs:
       - targets: ["api:8000"]
         labels:

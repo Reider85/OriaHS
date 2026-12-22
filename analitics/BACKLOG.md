@@ -566,7 +566,7 @@ Production-Ready
 | ID | Тема | Приоритет | Зависимости | Статус |
 |---|---|---|---|---|
 | **PS-01** | AuthN/AuthZ и tenant isolation | P0 | — | ✅ done (API-ключи, `013_tenant_api_keys`, `app/api/auth.py`, `scripts/manage_api_keys.py`, тесты) |
-| PS-02 | API hardening | P0 | PS-01 | ⏳ pending |
+| **PS-02** | API hardening | P0 | PS-01 | ✅ done (`app/api/middleware/security.py`, `app/api/errors.py`, `app/services/rate_limiter.py`, безопасные дефолты `config.py`, токен на `/metrics`, тесты) |
 | PS-03 | Privacy/PII и retention | P0 | — | ⏳ pending |
 | PS-04 | Персонализация: реальные эмбеддинги документов | P0 | — | ⏳ pending |
 | PS-05 | Надёжное фоновое обновление профиля | P0 | PS-04 | ⏳ pending |
@@ -587,6 +587,8 @@ Production-Ready
 | PS-20 | Stage DoD и регрессионный gate | P1 | PS-01..PS-19 | ⏳ pending |
 
 **PS-01 evidence**: `ruff check`, `mypy app/`, `alembic heads` (`013_tenant_api_keys`), `pytest tests/unit/ -m "not slow"` зелёные (кроме известного environment-зависимого перф-флака `test_mmr_diversify_test.py::TestMMRDiversify::test_performance_smoke`). На Docker: `tests/integration/test_auth_isolation_test.py` — 6/6 passed; обновлённые контрактные тесты `test_log_click_error_handling`, `test_search_missing_tenant_id_admin_rejected` — passed; `alembic stamp 012 → upgrade head → downgrade -1 → upgrade head` для `013_tenant_api_keys` — OK. Остальные падения в `tests/integration/` на этой машине вызваны внешней средой (403 при скачивании FastText `lid.176.ftz` и ~168 ms холодного запроса `get_active_search_target` против бюджета `timeout_ms=200`), а не изменениями PS-01.
+
+**PS-02 evidence**: `ruff check app/ tests/ scripts/`, `ruff format app/ tests/`, `mypy app/`, `pytest tests/unit/ -m "not slow"` (602 passed, 2 skipped; известный перф-флак `test_mmr_diversify_test.py::TestMMRDiversify::test_performance_smoke`), `alembic heads` (`013_tenant_api_keys`, миграций не требовалось); `AppConfig().debug is False`. Добавлены `tests/unit/test_security_middleware_test.py` (26 passed суммарно с `test_error_handling_test.py`) и `tests/integration/test_rate_limit_test.py` — 4/4 passed на Docker. Также на Docker: `test_auth_isolation_test.py`, `test_health_route_test.py`, `test_search_route_test.py` — 19/20 passed (единственное падение `test_search_empty_database` из-за холодной загрузки FastText и дедлайна 200 ms, как в PS-01).
 
 ---
 

@@ -472,6 +472,21 @@ migration_rollbacks_total = Counter(
     "Total migration rollbacks performed.",
 )
 
+# ---------------------------------------------------------------------------
+# API hardening (PS-02) — rate limiter rejections and Redis failures
+# ---------------------------------------------------------------------------
+rate_limit_rejections_total = Counter(
+    "rate_limit_rejections_total",
+    "Total requests rejected by the Redis token-bucket rate limiter.",
+    labelnames=["route"],
+)
+
+rate_limiter_failures_total = Counter(
+    "rate_limiter_failures_total",
+    "Total Redis failures in the rate limiter, by applied fallback policy.",
+    labelnames=["outcome"],  # "fail_open", "fail_closed"
+)
+
 __all__ = [
     "dead_letter_count",
     "dead_letters_total",
@@ -536,6 +551,9 @@ __all__ = [
     "negative_cache_hits_total",
     "negative_cache_sets_total",
     "negative_cache_hit_rate",
+    # API hardening metrics (PS-02)
+    "rate_limit_rejections_total",
+    "rate_limiter_failures_total",
 ]
 
 

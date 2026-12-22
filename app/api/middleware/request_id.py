@@ -21,6 +21,9 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = str(uuid.uuid4())
+        # Store on scope state so handlers invoked by ServerErrorMiddleware
+        # (outside this middleware on unhandled exceptions) still see it.
+        request.state.request_id = request_id
         rid_token = request_id_ctx.set(request_id)
 
         # Set trace_id contextvar for non-OTel contexts

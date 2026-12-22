@@ -22,6 +22,7 @@ from app.api.deps import (
     get_shadow_traffic_service,
     get_speculative_reranker,
 )
+from app.api.middleware.security import enforce_rate_limit
 from app.api.schemas import ClickRequest, SearchRequest, SearchResponse
 from app.config import settings
 from app.db.session import get_session
@@ -63,7 +64,7 @@ def _get_embedding_cache() -> EmbeddingCache:
     return EmbeddingCache(redis_client=get_redis_client())
 
 
-@router.post("", response_model=SearchResponse)
+@router.post("", response_model=SearchResponse, dependencies=[Depends(enforce_rate_limit)])
 async def search(
     req: SearchRequest,
     session: SessionDep,
@@ -108,15 +109,9 @@ async def search(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail="Search timeout",
         ) from exc
-    except Exception as exc:
-        logger.exception("Search failed unexpectedly")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Search failed: {exc}",
-        ) from exc
 
 
-@router.post("/click", status_code=status.HTTP_200_OK)
+@router.post("/click", status_code=status.HTTP_200_OK, dependencies=[Depends(enforce_rate_limit)])
 async def log_click(
     req: ClickRequest,
     session: SessionDep,
@@ -204,5 +199,5 @@ async def log_click(
         logger.exception("Click logging failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Click logging failed: {exc}",
+            detail="Internal server error",
         ) from exc
