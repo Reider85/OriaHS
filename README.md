@@ -18,6 +18,8 @@
 
 [Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [Phases](#-development-phases) · [API](#-api-contracts) · [Observability](#-observability) · [Testing](#-testing-and-quality) · [Contributing](./CONTRIBUTING.md)
 
+> **Full guide:** [analitics/README.md](./analitics/README.md)
+
 ![OriaHS demo](./assets/demo.gif)
 
 ---
