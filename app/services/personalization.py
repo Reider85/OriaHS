@@ -234,7 +234,7 @@ class PersonalizationService:
             user_id: User identifier
             tenant_id: Tenant identifier (for audit logging)
         """
-        await reset_profile(self._session, user_id)
+        await reset_profile(self._session, user_id, tenant_id=tenant_id)
         # Delete all context profiles for GDPR compliance
         await delete_for_user(self._session, user_id)
         logger.info(

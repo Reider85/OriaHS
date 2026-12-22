@@ -169,17 +169,18 @@ async def test_log_click_with_personalization(wired_app) -> None:
 
 @pytest.mark.slow
 async def test_log_click_error_handling(wired_app) -> None:
-    """POST /search/click with invalid data → 422 validation error."""
+    """POST /search/click with invalid data → 403/422 validation error (PS-01)."""
     wrapper, client = wired_app
 
-    # Test missing tenant_id
+    # tenant_id is optional for tenant keys (inherited from AuthContext); an
+    # admin key must name the target tenant explicitly → 403.
     click_body = {
         "user_id": str(uuid.uuid4()),
         "query": "test query",
         "clicked_doc_id": str(uuid.uuid4()),
     }
     resp = await client.post("/search/click", json=click_body)
-    assert resp.status_code == 422
+    assert resp.status_code == 403
 
     # Test missing clicked_doc_id
     click_body = {

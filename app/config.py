@@ -372,6 +372,36 @@ class MMRConfig(BaseSettings):
     """Floor for λ (max 1-λ = 0.5 diversity weight)."""
 
 
+DEV_KEY_PEPPER = "dev-only-insecure-api-key-pepper-change-me"
+
+
+class AuthConfig(BaseSettings):
+    """API-key authentication settings (PS-01, ARCHITECT §14).
+
+    Keys are never stored in plaintext: only HMAC-SHA256(key, key_pepper)
+    digests reach PostgreSQL. ``key_pepper`` must be explicitly overridden in
+    production — ``validate_prod`` fails fast on startup otherwise.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="AUTH_", env_file=".env", extra="ignore")
+
+    enabled: bool = True
+    allow_anonymous_dev: bool = False
+    key_pepper: str = DEV_KEY_PEPPER
+    key_prefix_length: int = Field(default=8, ge=4, le=32)
+
+    def validate_prod(self, *, environment: str) -> None:
+        """Reject unsafe authentication configuration for production (PS-16)."""
+        if environment.lower() not in {"prod", "production"}:
+            return
+        if not self.enabled:
+            raise RuntimeError("AUTH_ENABLED must be true in production")
+        if self.allow_anonymous_dev:
+            raise RuntimeError("AUTH_ALLOW_ANONYMOUS_DEV must be false in production")
+        if self.key_pepper == DEV_KEY_PEPPER or len(self.key_pepper) < 32:
+            raise RuntimeError("AUTH_KEY_PEPPER must be explicitly set (>=32 chars) in production")
+
+
 class FeatureFlags(BaseSettings):
     """Feature flags for Critical and Production-Ready phase components (ARCHITECT §17.2)."""
 
@@ -442,6 +472,7 @@ class AppConfig(BaseSettings):
     ]
     negative_cache: Annotated[NegativeCacheConfig, Field(default_factory=NegativeCacheConfig)]
     mmr: Annotated[MMRConfig, Field(default_factory=MMRConfig)]
+    auth: Annotated[AuthConfig, Field(default_factory=AuthConfig)]
     feature_flags: Annotated[FeatureFlags, Field(default_factory=FeatureFlags)]
 
 

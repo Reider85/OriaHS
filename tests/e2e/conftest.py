@@ -166,12 +166,13 @@ async def qdrant_service(async_qdrant):
 
 
 @pytest.fixture
-async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
+async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis, admin_auth_context):
     """FastAPI app wired to the test PG + Redis via dependency overrides.
 
     Returns (wrapper, client) so individual tests can re-override
     dependencies (e.g. to simulate unavailable services).
     """
+    from app.api.auth import get_auth_context
     from app.main import create_app
 
     wrapper = create_app()
@@ -183,6 +184,7 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
 
     wrapper.dependency_overrides[get_session] = _get_session
     wrapper.dependency_overrides[get_redis_client] = lambda: async_redis
+    wrapper.dependency_overrides[get_auth_context] = lambda: admin_auth_context
 
     # Override get_throttle_service to use test infrastructure
     from app.api.routes import index as index_routes
@@ -204,8 +206,11 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis):
 
 
 @pytest.fixture
-async def wired_app_with_qdrant(engine: AsyncEngine, async_redis: aioredis.Redis, qdrant_service):
+async def wired_app_with_qdrant(
+    engine: AsyncEngine, async_redis: aioredis.Redis, qdrant_service, admin_auth_context
+):
     """FastAPI app wired to test infrastructure including Qdrant for DoD 3/5."""
+    from app.api.auth import get_auth_context
     from app.embedding.cache import EmbeddingCache
     from app.main import create_app
     from app.reconciler.digest import DigestWorker
@@ -220,6 +225,7 @@ async def wired_app_with_qdrant(engine: AsyncEngine, async_redis: aioredis.Redis
 
     wrapper.dependency_overrides[get_session] = _get_session
     wrapper.dependency_overrides[get_redis_client] = lambda: async_redis
+    wrapper.dependency_overrides[get_auth_context] = lambda: admin_auth_context
 
     # Override get_throttle_service
     from app.api.routes import index as index_routes

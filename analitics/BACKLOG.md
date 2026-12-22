@@ -561,6 +561,35 @@ Production-Ready
 
 ---
 
+## 8.5. Production Stage (PS-01..PS-20) — `PROD-STAGE-PROMPTS.md`
+
+| ID | Тема | Приоритет | Зависимости | Статус |
+|---|---|---|---|---|
+| **PS-01** | AuthN/AuthZ и tenant isolation | P0 | — | ✅ done (API-ключи, `013_tenant_api_keys`, `app/api/auth.py`, `scripts/manage_api_keys.py`, тесты) |
+| PS-02 | API hardening | P0 | PS-01 | ⏳ pending |
+| PS-03 | Privacy/PII и retention | P0 | — | ⏳ pending |
+| PS-04 | Персонализация: реальные эмбеддинги документов | P0 | — | ⏳ pending |
+| PS-05 | Надёжное фоновое обновление профиля | P0 | PS-04 | ⏳ pending |
+| PS-06 | Реальные GDPR endpoints `users` | P0 | PS-01, PS-04 | ⏳ pending |
+| PS-07 | Инкрементальные фасеты | P1 | — | ⏳ pending |
+| PS-08 | Починка chaos-тестов и раннера | P1 | — | ⏳ pending |
+| PS-09 | PR CI: integration + coverage + матрица Python | P0 | — | ⏳ pending |
+| PS-10 | Scheduled/ночной CI | P1 | PS-08 | ⏳ pending |
+| PS-11 | Supply-chain security | P1 | — | ⏳ pending |
+| PS-12 | Версионирование, лицензия, релиз-метаданные | P1 | — | ⏳ pending |
+| PS-13 | PyPI-пакет `oriahs` + публичный фасад | P1 | PS-12 | ⏳ pending |
+| PS-14 | GitHub Packages: GHCR + GitHub Releases | P1 | PS-12 | ⏳ pending |
+| PS-15 | Инсталляторы одним файлом | P1 | PS-13, PS-14 | ⏳ pending |
+| PS-16 | Production-конфиг и настройки БД | P0 | — | ⏳ pending |
+| PS-17 | Плановые maintenance-задачи в deployment | P1 | PS-16 | ⏳ pending |
+| PS-18 | Observability: кардинальность метрик, алерты, PII | P2 | PS-03 | ⏳ pending |
+| PS-19 | Синхронизация документации и статусов | P1 | PS-01..PS-18 | ⏳ pending |
+| PS-20 | Stage DoD и регрессионный gate | P1 | PS-01..PS-19 | ⏳ pending |
+
+**PS-01 evidence**: `ruff check`, `mypy app/`, `alembic heads` (`013_tenant_api_keys`), `pytest tests/unit/ -m "not slow"` зелёные (кроме известного environment-зависимого перф-флака `test_mmr_diversify_test.py::TestMMRDiversify::test_performance_smoke`). На Docker: `tests/integration/test_auth_isolation_test.py` — 6/6 passed; обновлённые контрактные тесты `test_log_click_error_handling`, `test_search_missing_tenant_id_admin_rejected` — passed; `alembic stamp 012 → upgrade head → downgrade -1 → upgrade head` для `013_tenant_api_keys` — OK. Остальные падения в `tests/integration/` на этой машине вызваны внешней средой (403 при скачивании FastText `lid.176.ftz` и ~168 ms холодного запроса `get_active_search_target` против бюджета `timeout_ms=200`), а не изменениями PS-01.
+
+---
+
 ## 9. Ссылки на источники
 
 - **ARCHITECT.md** (`analitics/ARCHITECT.md`) — v2.0, TRIZ-applied, источник истины для архитектуры.

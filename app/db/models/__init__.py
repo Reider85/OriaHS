@@ -5,6 +5,7 @@ by Alembic autogenerate (alembic/env.py imports ``Base`` from here).
 """
 
 from app.db.models.ab_experiment import ABExperiment
+from app.db.models.api_key import ApiKey
 from app.db.models.base import Base
 from app.db.models.document import Document
 from app.db.models.embedding_model import EmbeddingModel
@@ -19,6 +20,7 @@ from app.db.models.user_context_profile import UserContextProfile
 
 __all__ = [
     "ABExperiment",
+    "ApiKey",
     "Base",
     "Document",
     "EmbeddingModel",

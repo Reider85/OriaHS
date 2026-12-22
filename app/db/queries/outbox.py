@@ -202,16 +202,30 @@ async def count_dead(session: AsyncSession) -> int:
     return int(result.scalar_one() or 0)
 
 
-async def get_status_by_document_id(session: AsyncSession, doc_id: UUID) -> str | None:
-    """Return the latest outbox status for a document, or None if not found."""
-    result = await session.execute(
-        text(
+async def get_status_by_document_id(
+    session: AsyncSession, doc_id: UUID, *, tenant_id: UUID | None = None
+) -> str | None:
+    """Return the latest outbox status for a document, or None if not found.
+
+    When ``tenant_id`` is supplied (PS-01), the join to ``documents`` ensures a
+    caller cannot observe the indexing status of another tenant's document.
+    """
+    if tenant_id is not None:
+        sql = (
+            "SELECT o.status FROM search_outbox o "
+            "JOIN documents d ON d.id = o.document_id "
+            "WHERE o.document_id = :doc_id AND d.tenant_id = :tenant_id "
+            "ORDER BY o.updated_at DESC LIMIT 1"
+        )
+        params: dict[str, object] = {"doc_id": doc_id, "tenant_id": tenant_id}
+    else:
+        sql = (
             "SELECT status FROM search_outbox "
             "WHERE document_id = :doc_id "
             "ORDER BY updated_at DESC LIMIT 1"
-        ),
-        {"doc_id": doc_id},
-    )
+        )
+        params = {"doc_id": doc_id}
+    result = await session.execute(text(sql), params)
     row = result.scalar_one_or_none()
     return str(row) if row else None
 

@@ -225,7 +225,9 @@ class TestPersonalizationService:
 
         with patch("app.services.personalization.reset_profile") as mock_reset:
             await personalization_service.gdpr_delete(user_id, tenant_id)
-            mock_reset.assert_called_once_with(personalization_service._session, user_id)
+            mock_reset.assert_called_once_with(
+                personalization_service._session, user_id, tenant_id=tenant_id
+            )
 
     def test_ema_formula_new_user(self, personalization_service):
         """Test EMA formula with new user (alpha=0.5)."""

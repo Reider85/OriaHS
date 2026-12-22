@@ -17,8 +17,9 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import AuthContext, AuthContextDep, assert_tenant_access, resolve_tenant
 from app.api.schemas import IndexRequest, IndexResponse, IndexStatusResponse
-from app.db.queries import outbox
+from app.db.queries import documents, outbox
 from app.db.redis_client import get_redis_client
 from app.db.session import async_session_factory, get_session
 from app.services.indexing import IndexingService
@@ -51,8 +52,12 @@ async def index_document(
     session: SessionDep,
     redis_client: RedisDep,
     throttle: ThrottleDep,
+    auth: AuthContextDep,
 ) -> Response:
     """Index a document: dual-write to ``documents`` + ``search_outbox`` with adaptive throttle."""
+    req.tenant_id = resolve_tenant(
+        auth, req.tenant_id if "tenant_id" in req.model_fields_set else None
+    )
     service = IndexingService(redis_client=redis_client, throttle=throttle)
     response = await service.create(session, req)
 
@@ -61,15 +66,29 @@ async def index_document(
     return Response(content=response.model_dump_json(), status_code=status_code)
 
 
+async def _ensure_document_access(
+    session: AsyncSession, doc_id: UUID, auth: AuthContext, *, detail: str
+) -> None:
+    """Reject cross-tenant document access with 404 (PS-01)."""
+    if auth.role != "tenant":
+        return
+    doc = await documents.get_by_id(session, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    assert_tenant_access(auth, doc.tenant_id)
+
+
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(
     doc_id: UUID,
     session: SessionDep,
     redis_client: RedisDep,
+    auth: AuthContextDep,
 ) -> None:
     """Soft-delete a document: dual-write to ``documents`` + ``outbox(delete)``."""
+    await _ensure_document_access(session, doc_id, auth, detail="Document not found")
     service = IndexingService(redis_client=redis_client)
-    await service.soft_delete(session, doc_id)
+    await service.soft_delete(session, doc_id, tenant_id=auth.tenant_id)
 
 
 @router.get("/status/{token}", response_model=IndexStatusResponse)
@@ -77,6 +96,7 @@ async def index_status(
     token: str,
     session: SessionDep,
     response: Response,
+    auth: AuthContextDep,
 ) -> IndexStatusResponse:
     """Polling for read-your-writes: client checks if a document is searchable."""
     # Validate UUID format (FastAPI won't auto-validate str path param)
@@ -87,7 +107,8 @@ async def index_status(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid token format"
         ) from exc
 
-    status_val = await outbox.get_status_by_document_id(session, doc_id)
+    await _ensure_document_access(session, doc_id, auth, detail="Token not found")
+    status_val = await outbox.get_status_by_document_id(session, doc_id, tenant_id=auth.tenant_id)
     if status_val is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Token not found")
 

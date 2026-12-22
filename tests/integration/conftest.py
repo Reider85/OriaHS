@@ -159,6 +159,7 @@ async def wired_app(
     engine: AsyncEngine,
     async_redis: aioredis.Redis,
     qdrant_url: str,
+    admin_auth_context,
 ):
     """FastAPI app wired to the test PG + Redis via dependency overrides.
 
@@ -179,8 +180,11 @@ async def wired_app(
         async with factory() as session:
             yield session
 
+    from app.api.auth import get_auth_context
+
     wrapper.dependency_overrides[get_session] = _get_session
     wrapper.dependency_overrides[get_redis_client] = lambda: async_redis
+    wrapper.dependency_overrides[get_auth_context] = lambda: admin_auth_context
 
     # Override session-bound services whose factories import get_session
     # indirectly, so they always use the testcontainer database.

@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import AuthContextDep, resolve_tenant
 from app.api.deps import (
     get_ab_testing_service,
     get_circuit_breaker,
@@ -72,8 +73,12 @@ async def search(
     personalization_service: PersonalizationDep,
     ab_testing_service: ABTestingDep,
     shadow_traffic_service: ShadowTrafficDep,
+    auth: AuthContextDep,
 ) -> SearchResponse:
     """Run hybrid search: lexical + vector channels, fusion, optional rerank."""
+    req.tenant_id = resolve_tenant(
+        auth, req.tenant_id if "tenant_id" in req.model_fields_set else None
+    )
     qdrant_client = get_async_qdrant_client()
     embedding_service = _get_embedding_service()
     embedding_cache = _get_embedding_cache()
@@ -117,8 +122,12 @@ async def log_click(
     session: SessionDep,
     personalization_service: PersonalizationDep,
     ab_testing_service: ABTestingDep,
+    auth: AuthContextDep,
 ) -> dict[str, bool]:
     """Log user click interaction for analytics and personalization."""
+    req.tenant_id = resolve_tenant(
+        auth, req.tenant_id if "tenant_id" in req.model_fields_set else None
+    )
     from app.db.queries.search_events import search_event_queries
 
     try:

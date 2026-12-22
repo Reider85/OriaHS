@@ -12,6 +12,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.auth import require_admin
 from app.api.deps import get_ab_testing_service, get_app_config
 from app.api.schemas import (
     ExperimentCreate,
@@ -26,7 +27,11 @@ from app.services.ab_testing import ABTestingService
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/experiments", tags=["experiments"])
+router = APIRouter(
+    prefix="/experiments",
+    tags=["experiments"],
+    dependencies=[Depends(require_admin)],  # PS-01: admin-only experiment management
+)
 
 ConfigDep = Annotated[AppConfig, Depends(get_app_config)]
 ABDep = Annotated[ABTestingService, Depends(get_ab_testing_service)]

@@ -68,10 +68,13 @@ async def update_content(
     await session.execute(statement)
 
 
-async def soft_delete(session: AsyncSession, doc_id: UUID) -> int:
-    """Soft-delete a document, returning the number of affected rows (P-08).
+async def soft_delete(
+    session: AsyncSession, doc_id: UUID, *, tenant_id: UUID | None = None
+) -> int:
+    """Soft-delete a document, returning the number of affected rows (P-08, PS-01).
 
     The ``WHERE deleted_at IS NULL`` guard keeps the operation idempotent.
+    When ``tenant_id`` is given, cross-tenant deletes affect zero rows.
     """
     statement = (
         update(Document)
@@ -79,5 +82,7 @@ async def soft_delete(session: AsyncSession, doc_id: UUID) -> int:
         .values(deleted_at=func.now())
         .execution_options(synchronize_session=False)
     )
+    if tenant_id is not None:
+        statement = statement.where(Document.tenant_id == tenant_id)
     result = cast(CursorResult[Any], await session.execute(statement))
     return result.rowcount or 0

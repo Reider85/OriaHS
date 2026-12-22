@@ -151,18 +151,24 @@ class IndexingService:
         finally:
             tenant_id_ctx.reset(token)
 
-    async def soft_delete(self, session: AsyncSession, doc_id: UUID) -> bool:
-        """Soft-delete a document and enqueue a ``delete`` sync (P-08).
+    async def soft_delete(
+        self, session: AsyncSession, doc_id: UUID, *, tenant_id: UUID | None = None
+    ) -> bool:
+        """Soft-delete a document and enqueue a ``delete`` sync (P-08, PS-01).
 
         Returns ``True`` when the document was actually soft-deleted and a new
         outbox task was created, ``False`` when it was already deleted
         (idempotent no-op, no new outbox row). Raises ``HTTPException`` 404
-        when no such document exists.
+        when no such document exists in the caller's tenant scope.
         """
-        rowcount = await documents.soft_delete(session, doc_id)
+        rowcount = await documents.soft_delete(session, doc_id, tenant_id=tenant_id)
         if rowcount == 0:
             existing = await documents.get_by_id(session, doc_id)
-            if existing is None or existing.deleted_at is None:
+            if (
+                existing is None
+                or existing.deleted_at is None
+                or (tenant_id is not None and existing.tenant_id != tenant_id)
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Document not found",

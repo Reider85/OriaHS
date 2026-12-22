@@ -185,11 +185,25 @@ async def test_search_invalid_query_rejected(wired_app) -> None:
 
 
 @pytest.mark.slow
-async def test_search_missing_tenant_id_rejected(wired_app) -> None:
-    """Missing tenant_id → 422 validation error."""
+async def test_search_missing_tenant_id_admin_rejected(wired_app) -> None:
+    """PS-01: tenant_id is optional for tenant keys; admin keys must state it (403)."""
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from app.api.auth import AuthContext, get_auth_context
+
     wrapper, client = wired_app
     resp = await client.post("/search", json={"query": "hello"})
-    assert resp.status_code == 422
+    assert resp.status_code == 403
+
+    # A tenant key inherits tenant_id from AuthContext when omitted in the body.
+    tenant_id = uuid4()
+    wrapper.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        tenant_id=tenant_id, role="tenant", key_id=uuid4()
+    )
+    with patch("app.search.orchestrator.vector_search", new_callable=AsyncMock, return_value=[]):
+        resp = await client.post("/search", json={"query": "hello"})
+    assert resp.status_code == 200
 
 
 @pytest.mark.slow

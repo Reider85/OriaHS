@@ -7,7 +7,7 @@ observable to clients instead of being a silent 201.
 
 from datetime import date, datetime
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -36,7 +36,10 @@ class IndexRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    tenant_id: UUID
+    # Optional in JSON (PS-01): the route resolves the effective tenant from
+    # AuthContext. The placeholder default keeps downstream code strongly typed
+    # as UUID; ``model_fields_set`` tells whether the client supplied the field.
+    tenant_id: UUID = Field(default_factory=uuid4)
     external_ref: str
     title: str
     content: str
@@ -96,7 +99,8 @@ class SearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(..., min_length=1, max_length=2048)
-    tenant_id: UUID
+    # Optional in JSON (PS-01): resolved from AuthContext by the route.
+    tenant_id: UUID = Field(default_factory=uuid4)
     user_id: UUID | None = None  # accepted but ignored on MVP
     filters: SearchFilters = Field(default_factory=SearchFilters)
     top_k: int = Field(20, ge=1, le=100)
@@ -255,14 +259,16 @@ class ClickRequest(BaseModel):
     """Body of ``POST /search/click`` (PR-02, PR-05).
 
     Records user click interactions for analytics and personalization.
-    tenant_id is required as search_events.tenant_id is NOT NULL.
+    tenant_id is optional in the body: PS-01 resolves it from AuthContext
+    before writing to search_events (where tenant_id is NOT NULL).
     context is used for contextual personalization updates (PR-05).
     """
 
     model_config = ConfigDict(extra="forbid")
 
     user_id: UUID | None = None  # optional, for personalization
-    tenant_id: UUID  # required, NOT NULL in search_events table
+    # Optional in JSON (PS-01): resolved from AuthContext by the route.
+    tenant_id: UUID = Field(default_factory=uuid4)
     query: str  # original query text (for analytics)
     clicked_doc_id: UUID
     position: int | None = None  # 1-based position in results, optional

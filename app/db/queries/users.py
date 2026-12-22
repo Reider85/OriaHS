@@ -25,11 +25,20 @@ async def get_by_id(session: AsyncSession, user_id: UUID) -> User | None:
     if row is None:
         return None
 
+    # pgvector is returned by raw SQL as "[0.1,0.2,...]"; decode it into the
+    # list[float] expected by User and PersonalizationService.
+    raw_vector = row.profile_vector
+    profile_vector: list[float] | None = None
+    if isinstance(raw_vector, str):
+        profile_vector = [float(x) for x in raw_vector.strip("[]").split(",") if x.strip()]
+    elif raw_vector is not None:
+        profile_vector = list(raw_vector)
+
     # Convert row to User instance (simplified ORM-style for consistency)
     return User(
         id=row.id,
         tenant_id=row.tenant_id,
-        profile_vector=row.profile_vector,
+        profile_vector=profile_vector,
         profile_version=row.profile_version,
         click_count=row.click_count,
         created_at=row.created_at,
@@ -113,22 +122,25 @@ async def increment_click_count(session: AsyncSession, user_id: UUID) -> None:
     )
 
 
-async def reset_profile(session: AsyncSession, user_id: UUID) -> None:
+async def reset_profile(
+    session: AsyncSession, user_id: UUID, *, tenant_id: UUID | None = None
+) -> None:
     """Reset user profile (GDPR compliance): null vector, zero counters.
 
     Preserves user record for audit purposes; call returns 200 even if user
-    doesn't exist (idempotent GDPR delete).
+    doesn't exist (idempotent GDPR delete). When ``tenant_id`` is provided
+    (PS-01), the additional predicate prevents cross-tenant resets.
     """
-    await session.execute(
-        text(
-            """
-            UPDATE users
-            SET profile_vector = NULL,
-                profile_version = 0,
-                click_count = 0,
-                updated_at = now()
-            WHERE id = :user_id
-            """
-        ),
-        {"user_id": user_id},
-    )
+    sql = """
+        UPDATE users
+        SET profile_vector = NULL,
+            profile_version = 0,
+            click_count = 0,
+            updated_at = now()
+        WHERE id = :user_id
+    """
+    params: dict[str, object] = {"user_id": user_id}
+    if tenant_id is not None:
+        sql += " AND tenant_id = :tenant_id"
+        params["tenant_id"] = tenant_id
+    await session.execute(text(sql), params)

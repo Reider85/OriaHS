@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     """Build the FastAPI application (factory, never a global instance)."""
+    settings.auth.validate_prod(environment=settings.environment)
     setup_logging(level=settings.observability.log_level)
 
     app = FastAPI(

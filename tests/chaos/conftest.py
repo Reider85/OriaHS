@@ -39,9 +39,13 @@ def chaos_config() -> ChaosConfig:
 
 
 @pytest.fixture(scope="session")
-def app() -> FastAPI:
-    """Create test FastAPI app."""
-    return create_app()
+def app(admin_auth_context) -> FastAPI:
+    """Create test FastAPI app with admin auth override (PS-01)."""
+    from app.api.auth import get_auth_context
+
+    application = create_app()
+    application.dependency_overrides[get_auth_context] = lambda: admin_auth_context
+    return application
 
 
 @pytest.fixture(scope="session")
