@@ -68,9 +68,7 @@ async def update_content(
     await session.execute(statement)
 
 
-async def soft_delete(
-    session: AsyncSession, doc_id: UUID, *, tenant_id: UUID | None = None
-) -> int:
+async def soft_delete(session: AsyncSession, doc_id: UUID, *, tenant_id: UUID | None = None) -> int:
     """Soft-delete a document, returning the number of affected rows (P-08, PS-01).
 
     The ``WHERE deleted_at IS NULL`` guard keeps the operation idempotent.

@@ -96,9 +96,7 @@ async def get_active_by_prefix(
 
 async def touch_last_used(session: AsyncSession, key_id: UUID) -> None:
     """Best-effort update of ``last_used_at`` (does not commit the transaction)."""
-    await session.execute(
-        update(ApiKey).where(ApiKey.id == key_id).values(last_used_at=func.now())
-    )
+    await session.execute(update(ApiKey).where(ApiKey.id == key_id).values(last_used_at=func.now()))
 
 
 async def revoke_api_key(session: AsyncSession, key_id: UUID) -> bool:
@@ -113,9 +111,7 @@ async def revoke_api_key(session: AsyncSession, key_id: UUID) -> bool:
     return (result.rowcount or 0) > 0
 
 
-async def list_api_keys(
-    session: AsyncSession, *, tenant_id: UUID | None = None
-) -> list[ApiKey]:
+async def list_api_keys(session: AsyncSession, *, tenant_id: UUID | None = None) -> list[ApiKey]:
     """Return key metadata (never key material), newest first."""
     statement = select(ApiKey).order_by(ApiKey.created_at.desc())
     if tenant_id is not None:

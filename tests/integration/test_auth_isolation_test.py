@@ -73,7 +73,9 @@ async def search_events_table(engine):
             """)
         )
         await conn.execute(
-            text("CREATE TABLE IF NOT EXISTS search_events_default PARTITION OF search_events DEFAULT")
+            text(
+                "CREATE TABLE IF NOT EXISTS search_events_default PARTITION OF search_events DEFAULT"
+            )
         )
     yield
     async with engine.begin() as conn:
@@ -128,9 +130,7 @@ class TestAuthentication:
 
 
 class TestTenantAuthorization:
-    async def test_tenant_mismatch_403_and_admin_experiments(
-        self, auth_app, engine
-    ) -> None:
+    async def test_tenant_mismatch_403_and_admin_experiments(self, auth_app, engine) -> None:
         _wrapper, client = auth_app
         tenant_a, tenant_b = uuid4(), uuid4()
         factory = async_sessionmaker(bind=engine, expire_on_commit=False)
@@ -264,7 +264,9 @@ class TestTenantAuthorization:
             assert row.profile_version == 0
 
         headers_admin = {"X-API-Key": admin_key}
-        assert (await client.get(f"/users/{user_b}/profile", headers=headers_admin)).status_code == 200
+        assert (
+            await client.get(f"/users/{user_b}/profile", headers=headers_admin)
+        ).status_code == 200
 
     async def test_click_uses_auth_tenant(self, auth_app, engine, search_events_table) -> None:
         _wrapper, client = auth_app
@@ -276,9 +278,7 @@ class TestTenantAuthorization:
 
         payload = {"query": "hello", "clicked_doc_id": str(uuid4())}
         assert (
-            await client.post(
-                "/search/click", headers={"X-API-Key": key_a}, json=payload
-            )
+            await client.post("/search/click", headers={"X-API-Key": key_a}, json=payload)
         ).status_code == 200
         assert (
             await client.post(
@@ -290,8 +290,8 @@ class TestTenantAuthorization:
 
         async with factory() as session:
             rows = (
-                await session.execute(text("SELECT tenant_id FROM search_events"))
-            ).scalars().all()
+                (await session.execute(text("SELECT tenant_id FROM search_events"))).scalars().all()
+            )
         assert rows == [tenant_a]
 
     async def test_db_stores_only_hashes_and_list_hides_key(self, auth_app, engine) -> None:

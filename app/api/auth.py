@@ -26,9 +26,7 @@ _WWW_AUTHENTICATE = "ApiKey"
 _ANONYMOUS_KEY_ID = UUID(int=0)
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-BearerDep = Annotated[
-    HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
-]
+BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 HeaderKeyDep = Annotated[str | None, Header(alias="X-API-Key")]
 
 

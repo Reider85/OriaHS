@@ -163,9 +163,7 @@ async def auth_client_factory(monkeypatch: pytest.MonkeyPatch):
 
 
 class TestAuthHTTP:
-    async def test_missing_key_returns_401_with_challenge(
-        self, auth_client_factory
-    ) -> None:
+    async def test_missing_key_returns_401_with_challenge(self, auth_client_factory) -> None:
         async with await auth_client_factory() as client:
             for method, path in [
                 ("POST", "/search"),
@@ -201,13 +199,9 @@ class TestAuthHTTP:
             assert (await client.get("/health/live")).status_code == 200
             assert (await client.get("/metrics")).status_code == 200
 
-    async def test_tenant_key_supporting_header_variants(
-        self, auth_client_factory
-    ) -> None:
+    async def test_tenant_key_supporting_header_variants(self, auth_client_factory) -> None:
         tenant_id = uuid4()
-        record = SimpleNamespace(
-            id=uuid4(), tenant_id=tenant_id, role="tenant", key_hash="x"
-        )
+        record = SimpleNamespace(id=uuid4(), tenant_id=tenant_id, role="tenant", key_hash="x")
         async with await auth_client_factory(active_record=record) as client:
             for headers in [
                 {"X-API-Key": "oriahs_valid-key-123456"},
@@ -228,9 +222,7 @@ class TestAuthHTTP:
             return []
 
         monkeypatch.setattr(ABTestingService, "get_active_experiments", _empty_experiments)
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get(
                 "/experiments", headers={"X-API-Key": "oriahs_valid-admin-key"}
             )
@@ -251,9 +243,7 @@ class TestAuthHTTP:
             response = await client.get("/experiments")
             assert response.status_code == 200  # anonymous dev principal is admin
 
-    async def test_disabled_auth_without_anonymous_returns_401(
-        self, auth_client_factory
-    ) -> None:
+    async def test_disabled_auth_without_anonymous_returns_401(self, auth_client_factory) -> None:
         config = AuthConfig(enabled=False, allow_anonymous_dev=False)
         async with await auth_client_factory(config=config) as client:
             response = await client.get("/experiments")
@@ -263,9 +253,7 @@ class TestAuthHTTP:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """DB check constraints protect this; auth must also refuse it."""
-        record = SimpleNamespace(
-            id=uuid4(), tenant_id=None, role="tenant", key_hash="x"
-        )
+        record = SimpleNamespace(id=uuid4(), tenant_id=None, role="tenant", key_hash="x")
 
         async def _get_active_by_prefix(*args: object, **kwargs: object) -> object:
             return record
@@ -313,7 +301,9 @@ class TestManageApiKeysCLI:
                 return None
 
         monkeypatch.setattr(cli, "async_session_factory", _Factory)
-        monkeypatch.setattr(cli, "get_settings", lambda: SimpleNamespace(auth=AuthConfig(key_pepper=_PASSWORD)))
+        monkeypatch.setattr(
+            cli, "get_settings", lambda: SimpleNamespace(auth=AuthConfig(key_pepper=_PASSWORD))
+        )
 
         tenant = uuid4()
         argv = [
@@ -378,7 +368,16 @@ class TestManageApiKeysCLI:
 
         monkeypatch.setattr(
             "sys.argv",
-            ["manage_api_keys.py", "create", "--role", "admin", "--tenant-id", str(uuid4()), "--name", "x"],
+            [
+                "manage_api_keys.py",
+                "create",
+                "--role",
+                "admin",
+                "--tenant-id",
+                str(uuid4()),
+                "--name",
+                "x",
+            ],
         )
         assert await cli.main() == 1
         assert "must not specify" in capsys.readouterr().err
@@ -391,15 +390,19 @@ class TestProdStartupGuard:
         import app.main as main_module
 
         unsafe = AuthConfig(enabled=False)
-        monkeypatch.setattr(main_module, "settings", SimpleNamespace(
-            app_name="OriaHS",
-            debug=False,
-            environment="prod",
-            auth=unsafe,
-            reranker=SimpleNamespace(warmup=False),
-            observability=SimpleNamespace(log_level="INFO", metrics_path="/metrics"),
-            tracing=SimpleNamespace(),
-            feature_flags=SimpleNamespace(),
-        ))
+        monkeypatch.setattr(
+            main_module,
+            "settings",
+            SimpleNamespace(
+                app_name="OriaHS",
+                debug=False,
+                environment="prod",
+                auth=unsafe,
+                reranker=SimpleNamespace(warmup=False),
+                observability=SimpleNamespace(log_level="INFO", metrics_path="/metrics"),
+                tracing=SimpleNamespace(),
+                feature_flags=SimpleNamespace(),
+            ),
+        )
         with pytest.raises(RuntimeError, match="AUTH_ENABLED"):
             main_module.create_app()
