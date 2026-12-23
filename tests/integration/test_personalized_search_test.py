@@ -267,3 +267,78 @@ async def test_personalization_disabled_by_feature_flag(wired_app, async_redis):
 
         # Verify service was not called due to flag
         mock_service.get_profile_vector.assert_not_called()
+
+
+@pytest.mark.integration
+async def test_click_updates_profile_with_tenant_scoped_document_embedding(engine):
+    """PS-04: real DB round-trip for click → tenant-scoped document embedding → EMA profile."""
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.config import PersonalizationConfig
+    from app.db.models import Document
+    from app.db.queries import documents as document_queries
+    from app.db.queries.users import get_by_id
+    from app.services.personalization import PersonalizationService
+
+    user_id = uuid4()
+    tenant_id = uuid4()
+    other_tenant = uuid4()
+    doc_id = uuid4()
+    expected_vector = np.zeros(1024, dtype=np.float32)
+    expected_vector[0] = 0.6
+    expected_vector[1] = 0.8
+
+    emb_service = AsyncMock()
+    emb_service.embed_document_vector = AsyncMock(return_value=expected_vector)
+
+    factory = async_sessionmaker(bind=engine, expire_on_commit=False)
+    async with factory() as session:
+        session.add(
+            Document(
+                id=doc_id,
+                tenant_id=tenant_id,
+                external_ref="ps04-click-ref",
+                title="Clicked document",
+                content="Content that produces a real embedding",
+                language="en",
+                tags=["ps04"],
+                attributes={},
+                embedding_model="bge-m3-v1",
+                embedding_rev=1,
+                content_hash="ps04-hash",
+            )
+        )
+        await session.commit()
+
+        service = PersonalizationService(session, PersonalizationConfig())
+
+        # Cross-tenant click: document is invisible, no user/profile is created.
+        await service.update_on_click(user_id, other_tenant, doc_id, emb_service)
+        assert await get_by_id(session, user_id) is None
+        emb_service.embed_document_vector.assert_not_awaited()
+
+        # Valid click: profile becomes the normalized document embedding.
+        await service.update_on_click(user_id, tenant_id, doc_id, emb_service)
+        user = await get_by_id(session, user_id)
+        assert user is not None
+        assert user.click_count == 1
+        assert user.profile_version == 1
+        np.testing.assert_allclose(
+            np.asarray(user.profile_vector, dtype=np.float32), expected_vector, atol=1e-6
+        )
+        emb_service.embed_document_vector.assert_awaited_once_with(
+            title="Clicked document",
+            content="Content that produces a real embedding",
+            attributes={},
+        )
+
+        # Soft-deleted document: profile and counters stay unchanged.
+        await document_queries.soft_delete(session, doc_id, tenant_id=tenant_id)
+        await session.commit()
+        await service.update_on_click(user_id, tenant_id, doc_id, emb_service)
+        user_after_delete = await get_by_id(session, user_id)
+        assert user_after_delete is not None
+        assert user_after_delete.click_count == 1
+        assert user_after_delete.profile_version == 1

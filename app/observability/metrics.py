@@ -279,6 +279,11 @@ profile_vector_updates_total = Counter(
     "Total number of profile vector updates (EMA aggregation)",
     ["tenant_id"],
 )
+profile_vector_update_errors_total = Counter(
+    "profile_vector_update_errors_total",
+    "Total number of skipped profile updates caused by missing documents or embedding errors (PS-04)",
+    ["reason"],  # document_not_found, tenant_mismatch, empty_text, embedding_failed, invalid_vector
+)
 personalized_searches_total = Counter(
     "personalized_searches_total",
     "Total number of personalized searches",

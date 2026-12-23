@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from app.db.models.user import User
 
 from app.db.models.user import User
+from app.utils.pgvector import pgvector_literal
 
 
 async def get_by_id(session: AsyncSession, user_id: UUID) -> User | None:
@@ -85,25 +86,25 @@ async def update_profile_vector(
             text(
                 """
                 UPDATE users
-                SET profile_vector = :profile,
+                SET profile_vector = CAST(:profile AS vector),
                     profile_version = profile_version + 1,
                     updated_at = now()
                 WHERE id = :user_id
                 """
             ),
-            {"user_id": user_id, "profile": profile},
+            {"user_id": user_id, "profile": pgvector_literal(profile)},
         )
     else:
         await session.execute(
             text(
                 """
                 UPDATE users
-                SET profile_vector = :profile,
+                SET profile_vector = CAST(:profile AS vector),
                     updated_at = now()
                 WHERE id = :user_id
                 """
             ),
-            {"user_id": user_id, "profile": profile},
+            {"user_id": user_id, "profile": pgvector_literal(profile)},
         )
 
 

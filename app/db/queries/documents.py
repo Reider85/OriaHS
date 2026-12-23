@@ -35,6 +35,22 @@ async def get_by_id(session: AsyncSession, doc_id: UUID) -> Document | None:
     return await session.get(Document, doc_id)
 
 
+async def get_live_by_id(session: AsyncSession, doc_id: UUID, tenant_id: UUID) -> Document | None:
+    """Fetch a live document scoped to ``tenant_id`` (PS-04).
+
+    Soft-deleted documents and cross-tenant IDs return ``None`` so click-based
+    profile updates never learn from unavailable or foreign content.
+    """
+    result = await session.execute(
+        select(Document).where(
+            Document.id == doc_id,
+            Document.tenant_id == tenant_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def add(session: AsyncSession, document: Document) -> None:
     """Stage a new document for INSERT (the caller owns the transaction)."""
     session.add(document)

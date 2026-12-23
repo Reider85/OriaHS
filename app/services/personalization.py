@@ -14,16 +14,16 @@ This module provides the PersonalizationService for:
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from numpy.linalg import norm
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import SearchContext
 from app.config import PersonalizationConfig
+from app.db.queries.documents import get_live_by_id
 from app.db.queries.user_context_profiles import (
     delete_for_user,
     expire_session_profiles,
@@ -37,10 +37,14 @@ from app.db.queries.users import (
     reset_profile,
     update_profile_vector,
 )
-from app.embedding.service import EmbeddingService
+from app.embedding.service import EXPECTED_DIMENSION, EmbeddingService
 from app.observability import metrics
 
 logger = logging.getLogger(__name__)
+
+# Sentinel distinguishing "profile not supplied by caller" from an explicit
+# cold-start ``None`` passed by SearchOrchestrator (PS-04).
+_UNSET: Any = object()
 
 
 @dataclass
@@ -75,6 +79,83 @@ class PersonalizationService:
         self._session = session
         self._config = config
 
+    @staticmethod
+    def _record_update_error(
+        reason: str,
+        user_id: UUID,
+        tenant_id: UUID,
+        doc_id: UUID,
+        *,
+        error_type: str | None = None,
+    ) -> None:
+        """Emit an observable warning + error counter without logging document text."""
+        metrics.profile_vector_update_errors_total.labels(reason=reason).inc()
+        logger.warning(
+            "Profile update skipped",
+            extra={
+                "user_id": str(user_id),
+                "tenant_id": str(tenant_id),
+                "doc_id": str(doc_id),
+                "reason": reason,
+                "error_type": error_type,
+            },
+        )
+
+    @staticmethod
+    def _normalize_vector(vector: np.ndarray) -> np.ndarray:
+        """Validate dimension/finiteness and L2-normalize a clicked vector."""
+        arr = np.asarray(vector, dtype=np.float32)
+        if arr.shape != (EXPECTED_DIMENSION,) or not np.isfinite(arr).all():
+            raise ValueError(f"Invalid embedding shape or values: {arr.shape}")
+        length = np.float32(np.linalg.norm(arr))
+        if length <= 0 or not np.isfinite(length):
+            raise ValueError("Invalid embedding norm")
+        return np.asarray(arr / length, dtype=np.float32)
+
+    async def _resolve_clicked_vector(
+        self,
+        user_id: UUID,
+        tenant_id: UUID,
+        clicked_doc_id: UUID,
+        embedding_service: EmbeddingService,
+    ) -> np.ndarray | None:
+        """Load the tenant-scoped live document and embed it as at indexing (PS-04).
+
+        Returns ``None`` (logging a warning and incrementing an error metric)
+        when the document is unavailable or empty. Embedding errors are
+        re-raised so PS-05 can retry them — never substitute random vectors.
+        """
+        doc = await get_live_by_id(self._session, clicked_doc_id, tenant_id)
+        if doc is None:
+            self._record_update_error("document_not_found", user_id, tenant_id, clicked_doc_id)
+            return None
+        if not doc.title.strip() and not doc.content.strip():
+            self._record_update_error("empty_text", user_id, tenant_id, clicked_doc_id)
+            return None
+        try:
+            vector = await embedding_service.embed_document_vector(
+                title=doc.title, content=doc.content, attributes=doc.attributes or {}
+            )
+            return self._normalize_vector(vector)
+        except ValueError as exc:
+            self._record_update_error(
+                "invalid_vector",
+                user_id,
+                tenant_id,
+                clicked_doc_id,
+                error_type=type(exc).__name__,
+            )
+            raise
+        except Exception as exc:
+            self._record_update_error(
+                "embedding_failed",
+                user_id,
+                tenant_id,
+                clicked_doc_id,
+                error_type=type(exc).__name__,
+            )
+            raise
+
     async def get_profile_vector(self, user_id: UUID, tenant_id: UUID) -> np.ndarray | None:
         """Fetch user's profile vector, returns None for cold-start users.
 
@@ -104,12 +185,23 @@ class PersonalizationService:
 
         Args:
             user_id: User identifier
-            tenant_id: Tenant identifier (for audit logging)
+            tenant_id: Tenant identifier (tenant-scoped document lookup)
             clicked_doc_id: Document that was clicked
             embedding_service: Embedding service to compute document embedding
         """
+        # Resolve the real document embedding BEFORE touching user state so a
+        # missing/deleted document leaves click_count and profile_version intact.
+        clicked_vector = await self._resolve_clicked_vector(
+            user_id, tenant_id, clicked_doc_id, embedding_service
+        )
+        if clicked_vector is None:
+            return
+
         # Get or create user (cold-start handled by get_or_create)
         user = await get_or_create(self._session, user_id, tenant_id)
+        if user.tenant_id != tenant_id:
+            self._record_update_error("tenant_mismatch", user_id, tenant_id, clicked_doc_id)
+            return
 
         # Adaptive alpha based on click count
         alpha = (
@@ -118,34 +210,17 @@ class PersonalizationService:
             else self._config.ema_alpha_established
         )
 
-        # Fetch document content to compute embedding
-        # TODO: This requires document queries — integrate with app/db/queries/documents.py
-        # For now, document content retrieval is deferred to PR-02 integration
-        # Placeholder: document = await get_document_by_id(clicked_doc_id)
-        # text = f"{document.title}\n{document.content}"
-        # clicked_embedding = await embedding_service.embed_texts([text])
-        # clicked_vector = clicked_embedding[0]
-
         # EMA update: new_profile = α * clicked + (1-α) * old_profile
         old_profile = await self.get_profile_vector(user_id, tenant_id)
         if old_profile is not None:
-            # TODO: Replace with actual document embedding when document queries available
-            # For now, use a placeholder vector (will be replaced in PR-02)
-            clicked_vector = np.random.randn(1024).astype(np.float32)  # Placeholder
-            clicked_vector = clicked_vector / norm(clicked_vector)  # L2 normalize
-
             new_profile = alpha * clicked_vector + (1 - alpha) * old_profile
             # Renormalize after EMA (required for cosine similarity to work)
-            new_profile = new_profile / norm(new_profile)
-
+            new_profile = self._normalize_vector(new_profile)
             await update_profile_vector(
                 self._session, user_id, new_profile.tolist(), bump_version=True
             )
         else:
             # First click: use clicked_vector directly (already normalized)
-            # TODO: Replace with actual document embedding
-            clicked_vector = np.random.randn(1024).astype(np.float32)
-            clicked_vector = clicked_vector / norm(clicked_vector)
             await update_profile_vector(
                 self._session, user_id, clicked_vector.tolist(), bump_version=True
             )
@@ -172,7 +247,7 @@ class PersonalizationService:
         user_id: UUID,
         tenant_id: UUID,
         doc_vectors: dict[UUID, np.ndarray],
-        profile_vector: np.ndarray | None = None,
+        profile_vector: np.ndarray | None = _UNSET,
     ) -> list[tuple[UUID, float]]:
         """Apply personalized scoring to fused search results.
 
@@ -183,12 +258,17 @@ class PersonalizationService:
             user_id: User identifier
             tenant_id: Tenant identifier
             doc_vectors: Dict mapping doc_id to its 1024-dim embedding vector
+            profile_vector: Explicit profile (default/contextual) from
+                SearchOrchestrator; omitted → fetch default profile from DB.
+                Explicit ``None`` means cold-start.
 
         Returns:
             List of (doc_id, final_score) with personalized reordering
         """
-        # Get user profile (cold-start → return fused_hits unchanged)
-        profile_vector = await self.get_profile_vector(user_id, tenant_id)
+        # Use the caller's resolved profile (preserves contextual profiles and
+        # cold-start disclosure); only fall back to DB when not supplied.
+        if profile_vector is _UNSET:
+            profile_vector = await self.get_profile_vector(user_id, tenant_id)
         if profile_vector is None:
             logger.debug(
                 "Cold-start user, no personalization applied", extra={"user_id": str(user_id)}
@@ -364,13 +444,12 @@ class PersonalizationService:
         """Update user's contextual profile with EMA aggregation on click.
 
         Adaptive alpha: 0.5 for session context, 0.1 for time-of-day/device.
-        Placeholder embedding used (deferred document embedding, PR-01 pattern).
 
         Args:
             user_id: User identifier
-            tenant_id: Tenant identifier (for audit logging)
+            tenant_id: Tenant identifier (tenant-scoped document lookup)
             clicked_doc_id: Document that was clicked
-            embedding_service: Embedding service (currently unused - placeholder)
+            embedding_service: Embedding service to compute document embedding
             context: SearchContext from request
 
         Returns:
@@ -380,6 +459,18 @@ class PersonalizationService:
         context_key = self.resolve_context_key(context)
         if context_key is None:
             raise ValueError("Context cannot be None for contextual update")
+
+        clicked_vector = await self._resolve_clicked_vector(
+            user_id, tenant_id, clicked_doc_id, embedding_service
+        )
+        if clicked_vector is None:
+            return context_key
+
+        # Prevent cross-tenant contextual training as well.
+        user = await get_by_id(self._session, user_id)
+        if user is not None and user.tenant_id != tenant_id:
+            self._record_update_error("tenant_mismatch", user_id, tenant_id, clicked_doc_id)
+            return context_key
 
         # Get context-specific profile or create cold-start
         context_profile = await get_profile(self._session, user_id, context_key)
@@ -397,21 +488,12 @@ class PersonalizationService:
 
         # EMA update: new_profile = α * clicked + (1-α) * old_profile
         if old_profile is not None:
-            # TODO: Replace with actual document embedding when document queries available
-            # For now, use a placeholder vector (will be replaced in PR-02)
-            clicked_vector = np.random.randn(1024).astype(np.float32)  # Placeholder
-            clicked_vector = clicked_vector / norm(clicked_vector)  # L2 normalize
-
             new_profile = alpha * clicked_vector + (1 - alpha) * old_profile
             # Renormalize after EMA (required for cosine similarity to work)
-            new_profile = new_profile / norm(new_profile)
-
+            new_profile = self._normalize_vector(new_profile)
             await upsert_profile(self._session, user_id, context_key, new_profile.tolist())
         else:
             # First click: use clicked_vector directly (already normalized)
-            # TODO: Replace with actual document embedding
-            clicked_vector = np.random.randn(1024).astype(np.float32)
-            clicked_vector = clicked_vector / norm(clicked_vector)
             await upsert_profile(self._session, user_id, context_key, clicked_vector.tolist())
 
         # Emit metrics and log update for observability

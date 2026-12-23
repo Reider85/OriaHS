@@ -14,7 +14,7 @@ from sentence_transformers import SentenceTransformer
 
 from app.config import EmbeddingConfig
 from app.embedding.cache import EmbeddingCache
-from app.embedding.chunking import DocumentChunk
+from app.embedding.chunking import ChunkingService, DocumentChunk
 from app.embedding.exceptions import EmbeddingSkippedError
 from app.observability.tracing import get_tracer, span
 from app.utils.normalization import normalize_nfc
@@ -269,3 +269,83 @@ class EmbeddingService:
         )
 
         return embedded
+
+    @staticmethod
+    def _finalize_vector(vector: np.ndarray, expected_dim: int) -> np.ndarray:
+        """Validate shape/finiteness and L2-normalize a float32 embedding (PS-04)."""
+        arr = np.asarray(vector, dtype=np.float32)
+        if arr.shape != (expected_dim,):
+            raise ValueError(f"Expected {expected_dim}-dim embedding, got shape {arr.shape}")
+        if not np.isfinite(arr).all():
+            raise ValueError("Embedding contains NaN or Inf")
+        length = np.float32(np.linalg.norm(arr))
+        if length <= 0 or not np.isfinite(length):
+            raise ValueError("Embedding has zero or invalid norm")
+        return np.asarray(arr / length, dtype=np.float32)
+
+    @span(tracer, "embedding.document_vector")
+    async def embed_document_vector(
+        self, title: str, content: str, attributes: dict[str, Any] | None = None
+    ) -> np.ndarray:
+        """Compute a single L2-normalized float32 vector for a document (PS-04).
+
+        Text preparation and aggregation mirror ``embed_document`` (asymmetric
+        chunking + weighted section average; uniform average across chunks for
+        long multi-chunk documents) or the legacy ``content`` embedding when
+        asymmetric indexing is disabled. Always goes through ``embed_texts`` so
+        the Redis content-hash cache is respected. Does not emit indexing
+        metrics — used by the click-driven personalization path.
+        """
+        from app.config import settings
+
+        expected_dim = self._config.expected_dimension or EXPECTED_DIMENSION
+        attributes = attributes or {}
+
+        if settings.feature_flags.asymmetric_indexing_enabled:
+            chunking = ChunkingService()
+            plan = chunking.plan(title, content, attributes)
+            texts = plan.embed_texts
+        else:
+            chunking = None
+            plan = None
+            texts = [content]
+
+        vectors = await self.embed_texts(texts)
+        if len(vectors) != len(texts):
+            raise RuntimeError(f"embedding returned {len(vectors)} vectors for {len(texts)} texts")
+        embeddings = np.asarray(vectors, dtype=np.float32)
+        if embeddings.ndim == 1:
+            embeddings = embeddings.reshape(1, -1)
+
+        if (
+            plan is not None
+            and chunking is not None
+            and plan.strategy == "weighted"
+            and plan.weights is not None
+        ):
+            # Same section mapping and weights as embed_document.
+            section_names = ["title"]
+            if "abstract" in attributes:
+                section_names.append("abstract")
+            section_names.append("body")
+            section_embeddings = {
+                name: embeddings[i] for i, name in enumerate(section_names) if i < len(embeddings)
+            }
+            weights = {
+                name: weight
+                for name, weight in zip(section_names, plan.weights, strict=False)
+                if weight > 0
+            }
+            vector = chunking.weighted_average(section_embeddings, weights)
+        elif plan is not None and chunking is not None and plan.strategy == "multi":
+            # Indexing stores one vector per chunk; collapse with the same
+            # weighted_average helper using equal weights (no new formula).
+            names = [str(i) for i in range(len(embeddings))]
+            vector = chunking.weighted_average(
+                dict(zip(names, embeddings, strict=True)),
+                dict.fromkeys(names, 1.0),
+            )
+        else:
+            vector = embeddings[0]
+
+        return self._finalize_vector(vector, expected_dim)

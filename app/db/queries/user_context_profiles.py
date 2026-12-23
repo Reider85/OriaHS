@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from app.db.models.user_context_profile import UserContextProfile
 
 from app.db.models.user_context_profile import UserContextProfile
+from app.utils.pgvector import pgvector_literal
 
 
 async def get_profile(
@@ -66,15 +67,15 @@ async def upsert_profile(
         text(
             """
             INSERT INTO user_context_profiles (user_id, context_key, profile_vector, click_count, profile_version, created_at, updated_at)
-            VALUES (:user_id, :context_key, :profile, 1, 1, now(), now())
+            VALUES (:user_id, :context_key, CAST(:profile AS vector), 1, 1, now(), now())
             ON CONFLICT (user_id, context_key) DO UPDATE SET
-                profile_vector = :profile,
+                profile_vector = CAST(:profile AS vector),
                 click_count = user_context_profiles.click_count + 1,
                 profile_version = user_context_profiles.profile_version + 1,
                 updated_at = now()
             """
         ),
-        {"user_id": user_id, "context_key": context_key, "profile": profile},
+        {"user_id": user_id, "context_key": context_key, "profile": pgvector_literal(profile)},
     )
 
 
