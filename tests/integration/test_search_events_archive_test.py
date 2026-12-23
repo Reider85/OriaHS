@@ -116,22 +116,15 @@ async def test_log_click_event_no_user(wired_app, session_factory) -> None:
 
 @pytest.mark.slow
 async def test_log_click_with_personalization(wired_app) -> None:
-    """POST /search/click with user_id triggers a personalization update."""
-    from unittest.mock import ANY
-
-    from app.api.deps import get_personalization_service
+    """POST /search/click with user_id enqueues a profile update (PS-05)."""
+    from app.services.profile_worker import ProfileUpdateEvent, ProfileUpdateQueue
 
     wrapper, client = wired_app
     tenant_id = str(uuid.uuid4())
     user_id = str(uuid.uuid4())
     clicked_doc_id = str(uuid.uuid4())
 
-    mock_update = AsyncMock()
-    mock_service = AsyncMock()
-    mock_service.update_on_click = mock_update
-    wrapper.dependency_overrides[get_personalization_service] = lambda: mock_service
-
-    try:
+    with patch.object(ProfileUpdateQueue, "enqueue", new_callable=AsyncMock) as enqueue:
         index_resp = await client.post(
             "/index",
             json={
@@ -157,15 +150,13 @@ async def test_log_click_with_personalization(wired_app) -> None:
         assert resp.status_code == 200
         assert resp.json() == {"logged": True}
 
-        await asyncio.sleep(0.1)
-        mock_update.assert_awaited_once_with(
-            user_id=uuid.UUID(user_id),
-            tenant_id=uuid.UUID(tenant_id),
-            clicked_doc_id=uuid.UUID(clicked_doc_id),
-            embedding_service=ANY,
-        )
-    finally:
-        wrapper.dependency_overrides.pop(get_personalization_service, None)
+    enqueue.assert_awaited_once()
+    event = enqueue.call_args.args[1]
+    assert isinstance(event, ProfileUpdateEvent)
+    assert event.event_id > 0
+    assert event.user_id == uuid.UUID(user_id)
+    assert event.tenant_id == uuid.UUID(tenant_id)
+    assert event.clicked_doc_id == uuid.UUID(clicked_doc_id)
 
 
 @pytest.mark.slow

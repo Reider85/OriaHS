@@ -233,6 +233,19 @@ services:
       postgres:
         condition: service_healthy
 
+  # PS-05: фоновое обновление профилей из Redis Streams (собственная сессия,
+  # идемпотентность по search_events.id, retry + dead-letter, graceful SIGTERM).
+  profile-worker:
+    <<: *app-base
+    container_name: oriahs-profile-worker
+    profiles: ["app"]
+    command: ["python", "-m", "app.services.profile_worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # ===== One-shot jobs (без профиля — доступны и при --no-app) =====
 
   # Схема БД. scripts/infra_up.sh вызывает его до старта api/reconciler.

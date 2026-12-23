@@ -307,6 +307,38 @@ session_profiles_expired_total = Counter(
     ["tenant_id"],
 )
 
+# Profile update worker metrics (PS-05): bounded label sets only (PS-18)
+profile_updates_enqueued_total = Counter(
+    "profile_updates_enqueued_total",
+    "Total number of click events enqueued into the profile_updates Redis Stream",
+)
+profile_updates_processed_total = Counter(
+    "profile_updates_processed_total",
+    "Total number of profile update messages successfully processed by the worker",
+)
+profile_updates_failed_total = Counter(
+    "profile_updates_failed_total",
+    "Total number of failed profile update attempts",
+    ["error_type"],  # bounded: embedding, database, redis, validation, other
+)
+profile_updates_dead_letter_total = Counter(
+    "profile_updates_dead_letter_total",
+    "Total number of profile updates dead-lettered after max retries",
+)
+profile_updates_enqueue_errors_total = Counter(
+    "profile_updates_enqueue_errors_total",
+    "Total number of profile_updates enqueue failures (recovered from search_events)",
+)
+profile_updates_recovered_total = Counter(
+    "profile_updates_recovered_total",
+    "Total number of click events recovered from search_events into the profile stream",
+)
+profile_updates_queue_depth = Gauge(
+    "profile_updates_queue_depth",
+    "Current depth of the profile_updates Redis Stream",
+    ["kind"],  # bounded: stream, pending
+)
+
 # ---------------------------------------------------------------------------
 # Push-down filter metrics — updated by SearchOrchestrator (C-10)
 # ---------------------------------------------------------------------------

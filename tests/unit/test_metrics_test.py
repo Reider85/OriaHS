@@ -259,7 +259,7 @@ class TestQdrantPushdownRate:
 
 
 class TestAllMetricsExposed:
-    """Catch-all: all 37 metrics (7 MVP + 15 Critical + 3 extras + 2 B-09 + 5 PR-07 + 3 PR-13) must appear in the exposition output."""
+    """Catch-all: all 45 metrics (7 MVP + 15 Critical + 3 extras + 2 B-09 + 5 PR-07 + 3 PR-13 + 3 PR-15 + 7 PS-05) must appear in the exposition output."""
 
     @pytest.mark.parametrize(
         "metric_name",
@@ -310,6 +310,14 @@ class TestAllMetricsExposed:
             "negative_cache_hits_total",
             "negative_cache_sets_total",
             "negative_cache_hit_rate",
+            # PS-05 profile update worker metrics
+            "profile_updates_enqueued_total",
+            "profile_updates_processed_total",
+            "profile_updates_failed_total",
+            "profile_updates_dead_letter_total",
+            "profile_updates_enqueue_errors_total",
+            "profile_updates_recovered_total",
+            "profile_updates_queue_depth",
         ],
     )
     def test_metric_present(self, metric_name: str) -> None:

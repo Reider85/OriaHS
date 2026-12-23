@@ -128,9 +128,11 @@ class TestSearchEventQueries:
         """Test inserting a click event into the database."""
         # Mock the execute call
         mock_session.execute = AsyncMock()
+        mock_session.execute.return_value = MagicMock()
+        mock_session.execute.return_value.scalar_one.return_value = 123
 
         # Call the method
-        await search_event_queries.insert_click_event(
+        event_id = await search_event_queries.insert_click_event(
             session=mock_session,
             user_id="user-123",
             tenant_id="tenant-123",
@@ -141,6 +143,7 @@ class TestSearchEventQueries:
             variant="B",
         )
 
+        assert event_id == 123
         # Verify the execute call was made (SET LOCAL + INSERT)
         assert mock_session.execute.call_count == 2
         call_args = mock_session.execute.call_args
@@ -155,6 +158,7 @@ class TestSearchEventQueries:
                     :user_id, :tenant_id, :query_text, :clicked_doc_id, :position,
                     :experiment_id, coalesce(:variant, 'control'), now()
                 )
+                RETURNING id
                 """
         )
 

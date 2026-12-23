@@ -199,6 +199,31 @@ class PersonalizationConfig(BaseSettings):
     context_timezone: str = "UTC"
 
 
+class ProfileWorkerConfig(BaseSettings):
+    """Redis Streams worker for reliable async profile updates (PS-05).
+
+    All knobs are env-driven with ``PROFILE_WORKER_`` prefix. The worker is a
+    separate process (``python -m app.services.profile_worker``) and never uses
+    a request-scoped SQLAlchemy session.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="PROFILE_WORKER_", env_file=".env", extra="ignore")
+
+    stream_key: str = "profile_updates"
+    consumer_group: str = "profile_workers"
+    consumer_name: str | None = None
+    batch_size: int = Field(default=10, ge=1)
+    block_ms: int = Field(default=1000, ge=1)
+    max_attempts: int = Field(default=5, ge=1)
+    base_backoff_seconds: float = Field(default=1.0, gt=0.0)
+    max_backoff_seconds: float = Field(default=60.0, gt=0.0)
+    claim_min_idle_ms: int = Field(default=60_000, ge=1)
+    recovery_interval_seconds: int = Field(default=60, ge=1)
+    recovery_lookback_hours: int = Field(default=24, ge=1)
+    recovery_batch_size: int = Field(default=500, ge=1)
+    enqueue_timeout_seconds: float = Field(default=1.0, gt=0.0)
+
+
 class ABTestingConfig(BaseSettings):
     """A/B testing configuration (sticky distribution, sequential testing)."""
 
@@ -543,6 +568,7 @@ class AppConfig(BaseSettings):
     # Production-Ready phase configs
     langid: Annotated[LangIdConfig, Field(default_factory=LangIdConfig)]
     personalization: Annotated[PersonalizationConfig, Field(default_factory=PersonalizationConfig)]
+    profile_worker: Annotated[ProfileWorkerConfig, Field(default_factory=ProfileWorkerConfig)]
     ab_testing: Annotated[ABTestingConfig, Field(default_factory=ABTestingConfig)]
     tracing: Annotated[TracingConfig, Field(default_factory=TracingConfig)]
     migration: Annotated[MigrationConfig, Field(default_factory=MigrationConfig)]

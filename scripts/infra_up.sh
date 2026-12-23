@@ -204,9 +204,9 @@ start_containers() {
 
     local services=(postgres qdrant redis prometheus grafana)
     if [[ "$WITH_APP" == true ]]; then
-        services+=(api reconciler digest)
+        services+=(api reconciler digest profile-worker)
     else
-        print_status "INFO" "--no-app: skipping api, reconciler, digest"
+        print_status "INFO" "--no-app: skipping api, reconciler, digest, profile-worker"
     fi
 
     # one-shot jobs (migrate / init-qdrant) исключены намеренно: они

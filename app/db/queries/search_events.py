@@ -138,8 +138,11 @@ class SearchEventQueries(BaseQueries):
         position: int | None,
         experiment_id: str | None,
         variant: str | None = None,
-    ) -> None:
+    ) -> int:
         """Insert a click event into the appropriate daily partition.
+
+        Returns the inserted ``search_events.id`` (PS-05), used as the stable
+        ``event_id`` for idempotent asynchronous profile updates.
 
         Args:
             session: Async session
@@ -161,7 +164,7 @@ class SearchEventQueries(BaseQueries):
         )
 
         # Insert click event
-        await session.execute(
+        result = await session.execute(
             text(
                 """
                 INSERT INTO search_events (
@@ -172,6 +175,7 @@ class SearchEventQueries(BaseQueries):
                     :user_id, :tenant_id, :query_text, :clicked_doc_id, :position,
                     :experiment_id, coalesce(:variant, 'control'), now()
                 )
+                RETURNING id
                 """
             ),
             {
@@ -186,6 +190,7 @@ class SearchEventQueries(BaseQueries):
         )
 
         metrics.search_events_clicks_total.inc()
+        return int(result.scalar_one())
 
     async def create_daily_partition(self, session: AsyncSession, date: datetime) -> str:
         """Create a daily partition for the given date if it doesn't exist.

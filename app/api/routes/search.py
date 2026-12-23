@@ -10,6 +10,7 @@ import logging
 from functools import lru_cache
 from typing import Annotated
 
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +26,7 @@ from app.api.deps import (
 from app.api.middleware.security import enforce_rate_limit
 from app.api.schemas import ClickRequest, SearchRequest, SearchResponse
 from app.config import settings
+from app.db.redis_client import get_redis_client
 from app.db.session import get_session
 from app.embedding.cache import EmbeddingCache
 from app.embedding.service import EmbeddingService
@@ -35,6 +37,7 @@ from app.search.qdrant_client import get_async_qdrant_client
 from app.search.speculative import SpeculativeReranker
 from app.services.ab_testing import ABTestingService
 from app.services.personalization import PersonalizationService
+from app.services.profile_worker import ProfileUpdateEvent, ProfileUpdateQueue
 from app.services.shadow_traffic import ShadowTrafficService
 
 logger = logging.getLogger(__name__)
@@ -42,6 +45,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/search", tags=["search"])
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+RedisDep = Annotated[aioredis.Redis, Depends(get_redis_client)]
 RerankerDep = Annotated[RerankerService, Depends(get_reranker_service)]
 CircuitBreakerDep = Annotated[RerankerCircuitBreaker, Depends(get_circuit_breaker)]
 SpeculativeDep = Annotated[SpeculativeReranker, Depends(get_speculative_reranker)]
@@ -115,7 +119,7 @@ async def search(
 async def log_click(
     req: ClickRequest,
     session: SessionDep,
-    personalization_service: PersonalizationDep,
+    redis_client: RedisDep,
     ab_testing_service: ABTestingDep,
     auth: AuthContextDep,
 ) -> dict[str, bool]:
@@ -144,8 +148,8 @@ async def log_click(
                     experiment.weights,
                 )
 
-        # Log the click event
-        await search_event_queries.insert_click_event(
+        # Log the click event (durable: committed before enqueueing)
+        event_id = await search_event_queries.insert_click_event(
             session=session,
             user_id=str(req.user_id) if req.user_id else None,
             tenant_id=str(req.tenant_id),
@@ -157,41 +161,20 @@ async def log_click(
         )
         await session.commit()
 
-        # Update user profile if personalization is enabled and user_id is provided
+        # PS-05: enqueue a lightweight task instead of spawning a background
+        # task on the request-scoped session (closed by FastAPI on response).
+        # If Redis is unavailable the click is still safe in search_events and
+        # ProfileWorker.recover_pending_events() will re-enqueue it.
         if settings.feature_flags.personalization_enabled and req.user_id is not None:
-            # Run personalization update in background to not block response
-            import asyncio
-
-            user_id = req.user_id
-            assert user_id is not None
-
-            async def update_profile() -> None:
-                try:
-                    # Default profile update
-                    embedding_service = _get_embedding_service()
-                    await personalization_service.update_on_click(
-                        user_id=user_id,
-                        tenant_id=req.tenant_id,
-                        clicked_doc_id=req.clicked_doc_id,
-                        embedding_service=embedding_service,
-                    )
-
-                    # Contextual profile update if context provided and flag on
-                    if (
-                        req.context is not None
-                        and settings.feature_flags.context_personalization_enabled
-                    ):
-                        await personalization_service.update_on_click_contextual(
-                            user_id=user_id,
-                            tenant_id=req.tenant_id,
-                            clicked_doc_id=req.clicked_doc_id,
-                            embedding_service=embedding_service,
-                            context=req.context,
-                        )
-                except Exception as e:
-                    logger.warning(f"Failed to update user profile: {e}")
-
-            asyncio.create_task(update_profile())
+            profile_event = ProfileUpdateEvent(
+                event_id=event_id,
+                user_id=req.user_id,
+                tenant_id=req.tenant_id,
+                clicked_doc_id=req.clicked_doc_id,
+                context=req.context,
+                context_key=PersonalizationService.resolve_context_key(req.context),
+            )
+            await ProfileUpdateQueue().enqueue(redis_client, profile_event)
 
         return {"logged": True}
 

@@ -13,6 +13,7 @@ from app.db.models.eval_dataset import EvalDataset
 from app.db.models.eval_result import EvalResult
 from app.db.models.model_migration import ModelMigration
 from app.db.models.outbox import OutboxItem
+from app.db.models.profile_update_state import ProfileUpdateState
 from app.db.models.search_event import SearchEvent
 from app.db.models.tenant_search_stat import TenantSearchStat
 from app.db.models.user import User
@@ -26,6 +27,7 @@ __all__ = [
     "EmbeddingModel",
     "ModelMigration",
     "OutboxItem",
+    "ProfileUpdateState",
     "EvalDataset",
     "EvalResult",
     "SearchEvent",
