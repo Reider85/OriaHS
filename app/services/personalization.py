@@ -123,7 +123,7 @@ class PersonalizationService:
 
         Returns ``None`` (logging a warning and incrementing an error metric)
         when the document is unavailable or empty. Embedding errors are
-        re-raised so PS-05 can retry them — never substitute random vectors.
+        re-raised so PS-05 can retry them — never substitute placeholder vectors.
         """
         doc = await get_live_by_id(self._session, clicked_doc_id, tenant_id)
         if doc is None:
