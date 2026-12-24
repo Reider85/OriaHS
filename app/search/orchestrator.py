@@ -54,6 +54,7 @@ from app.api.schemas import SearchHit, SearchRequest, SearchResponse
 from app.config import (
     AdaptiveKConfig,
     FeatureFlags,
+    IncrementalFacetsConfig,
     MMRConfig,
     RerankerConfig,
     SearchConfig,
@@ -80,6 +81,7 @@ from app.search.exceptions import (
     StatementTimeoutError,
 )
 from app.search.facets import compute_facets
+from app.search.facets_incremental import IncrementalFacets, compute_facets_query_hash
 from app.search.fusion import rrf_fuse, weighted_fuse
 from app.search.langid_fasttext import get_langid
 from app.search.lexical import LexicalHit, lexical_search
@@ -150,6 +152,11 @@ class SearchOrchestrator:
     feature_flags:
         Global kill switches (C-00). ``rerank_enabled=False`` disables
         rerank process-wide without a redeploy.
+    incremental_facets:
+        Optional incremental facet cache (PR-11, PS-07). Defaults to a fresh
+        ``IncrementalFacets`` using ``incremental_facets_config``.
+    incremental_facets_config:
+        Facet cache settings (prefix, TTL).
     """
 
     def __init__(
@@ -170,6 +177,8 @@ class SearchOrchestrator:
         mmr_config: "MMRConfig | None" = None,
         shadow_traffic_service: "ShadowTrafficService | None" = None,
         adaptive_k_config: AdaptiveKConfig | None = None,
+        incremental_facets: IncrementalFacets | None = None,
+        incremental_facets_config: IncrementalFacetsConfig | None = None,
     ) -> None:
         self._session = session
         self._qdrant = qdrant_client
@@ -186,6 +195,9 @@ class SearchOrchestrator:
         self._ab_testing = ab_testing_service
         self._mmr_config = mmr_config or MMRConfig()
         self._adaptive_k_config = adaptive_k_config or AdaptiveKConfig()
+        self._incremental_facets = incremental_facets or IncrementalFacets(
+            incremental_facets_config or IncrementalFacetsConfig()
+        )
         self._shadow = shadow_traffic_service
 
         # Initialize shadow traffic service with orchestrator reference
@@ -434,7 +446,11 @@ class SearchOrchestrator:
         rerank_applied = bool(rerank_scores)
 
         meta = self._build_meta(lex_hits, vec_hits)
-        ranked = self._apply_rerank(fused, rerank_scores, req.top_k)
+        # Load-more (page > 1) extends the facet base with the next ranked
+        # slice so the incremental cache can aggregate only the delta (PR-11).
+        # Response hits stay capped at ``req.top_k``.
+        facet_limit = req.top_k * req.page
+        ranked = self._apply_rerank(fused, rerank_scores, facet_limit)
 
         # Apply MMR diversification if enabled (ARCHITECT §10.5, PR-04).
         diversified_debug = None
@@ -484,7 +500,7 @@ class SearchOrchestrator:
                 candidates=[(doc_id, score) for doc_id, score, _, _ in ranked],
                 doc_vectors=doc_vectors,
                 lambda_param=lambda_param,
-                top_k=req.top_k,
+                top_k=facet_limit,
                 lambda_adaptive=self._mmr_config.adaptive_enabled,
                 diversity_threshold=self._mmr_config.diversity_threshold,
                 lambda_step=self._mmr_config.lambda_step,
@@ -537,7 +553,7 @@ class SearchOrchestrator:
 
         hits = self._build_hits(
             req,
-            ranked,
+            ranked[: req.top_k],
             meta,
             rerank_applied,
             outcome.rerank_degraded,
@@ -545,7 +561,7 @@ class SearchOrchestrator:
             adaptive_k_debug,
         )
 
-        # Compute facets on the top-K results if requested
+        # Compute facets on the ranked results if requested (PR-11, PS-07)
         facets = {}
         if req.facets and ranked:
             with span(
@@ -556,14 +572,26 @@ class SearchOrchestrator:
                     "top_n": lambda: req.facet_top_n,
                 },
             ):
-                doc_ids = [doc_id for doc_id, _, _, _ in ranked[: req.top_k]]
+                doc_ids = [doc_id for doc_id, _, _, _ in ranked[:facet_limit]]
                 try:
-                    facets = await compute_facets(
-                        doc_ids=doc_ids,
-                        session=self._session,
-                        facet_fields=req.facets,
-                        top_n=req.facet_top_n,
-                    )
+                    if self._flags.incremental_facets_enabled:
+                        facets = await self._incremental_facets.get_or_compute(
+                            session=self._session,
+                            redis_client=get_redis_client(),
+                            doc_ids=doc_ids,
+                            facet_fields=req.facets,
+                            query_hash=compute_facets_query_hash(req),
+                            page=req.page,
+                            top_n=req.facet_top_n,
+                            tenant_id=req.tenant_id,
+                        )
+                    else:
+                        facets = await compute_facets(
+                            doc_ids=[doc_id for doc_id, _, _, _ in ranked[: req.top_k]],
+                            session=self._session,
+                            facet_fields=req.facets,
+                            top_n=req.facet_top_n,
+                        )
                 except Exception as exc:
                     logger.warning(
                         "Facets computation failed, returning empty", extra={"error": str(exc)}

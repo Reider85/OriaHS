@@ -90,7 +90,9 @@ class SearchRequest(BaseModel):
 
     ``facets`` requests facet aggregation on the top-K results for specified
     fields (e.g., ``["tags", "attributes.category"]``). If ``None``, no facets
-    are computed to save resources.
+    are computed to save resources. ``page`` (PR-11) participates in the
+    tenant-scoped facet cache key and lets load-more requests extend facets
+    incrementally without changing the ``hits`` page size (``top_k``).
 
     Production-Ready fields added: ``personalize``, ``diversify``,
     ``experiment_id``, ``context``.
@@ -111,6 +113,7 @@ class SearchRequest(BaseModel):
     timeout_ms: int = Field(200, ge=50, le=2000)
     facets: list[str] | None = None  # list of fields to facet: ["tags", "attributes.category"]
     facet_top_n: int = Field(20, ge=1, le=100)  # max buckets per facet field
+    page: int = Field(1, ge=1)  # facet cache page for load more (PR-11)
     personalize: bool = False  # apply user personalization (PR-01)
     diversify: bool = False  # apply MMR diversification (PR-04)
     diversify_lambda: float | None = Field(None, ge=0.0, le=1.0)  # MMR λ override (PR-04)

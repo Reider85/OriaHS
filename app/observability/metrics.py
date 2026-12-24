@@ -599,6 +599,12 @@ __all__ = [
     "rate_limiter_failures_total",
     # GDPR compliance (PS-06)
     "gdpr_deletes_total",
+    # Incremental facets cache (PR-11, PS-07)
+    "incremental_facets_cache_hits_total",
+    "incremental_facets_cache_misses_total",
+    "incremental_facets_cache_errors_total",
+    "incremental_facets_cache_evictions_total",
+    "incremental_facets_merge_total",
 ]
 
 
@@ -676,4 +682,28 @@ mixed_queries_detected_total = Counter(
 transliteration_used_total = Counter(
     "transliteration_used_total",
     "Total number of transliteration variants used",
+)
+
+# ---------------------------------------------------------------------------
+# Incremental facets cache metrics (PR-11, PS-07, ARCHITECT §8.5)
+# ---------------------------------------------------------------------------
+incremental_facets_cache_hits_total = Counter(
+    "incremental_facets_cache_hits_total",
+    "Total incremental facet cache hits (full match or load-more merge).",
+)
+incremental_facets_cache_misses_total = Counter(
+    "incremental_facets_cache_misses_total",
+    "Total incremental facet cache misses resulting in full recomputation.",
+)
+incremental_facets_cache_errors_total = Counter(
+    "incremental_facets_cache_errors_total",
+    "Total Redis errors or corrupt payloads in the incremental facet cache.",
+)
+incremental_facets_cache_evictions_total = Counter(
+    "incremental_facets_cache_evictions_total",
+    "Total cached facet entries that disappeared before their TTL expired.",
+)
+incremental_facets_merge_total = Counter(
+    "incremental_facets_merge_total",
+    "Total load-more requests served via incremental facet merge.",
 )

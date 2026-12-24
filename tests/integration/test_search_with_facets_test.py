@@ -347,3 +347,53 @@ class TestFacetsIntegration:
         # Test top_n=10 (should return all unique tags)
         facets = await mock_compute_facets(doc_ids, session, ["tags"], 10)
         assert len(facets["tags"]) == 10  # limited by top_n=10
+
+
+@pytest.mark.slow
+async def test_facets_redis_cache_hit_and_load_more_merge(wired_app, async_redis) -> None:
+    """PR-11 / PS-07: POST /search caches facets and merges load-more deltas."""
+    import uuid
+    from unittest.mock import AsyncMock, patch
+
+    _, client = wired_app
+    tenant_id = str(uuid.uuid4())
+    for i in range(4):
+        resp = await client.post(
+            "/index",
+            json={
+                "tenant_id": tenant_id,
+                "external_ref": f"ref-facets-{i}",
+                "title": f"Python guide {i}",
+                "content": "Python programming language guide",
+                "tags": ["python", f"topic{i}"],
+                "attributes": {"category": "tech"},
+            },
+        )
+        assert resp.status_code == 201
+
+    body = {
+        "query": "python",
+        "tenant_id": tenant_id,
+        "top_k": 2,
+        "facets": ["tags"],
+    }
+    with (
+        patch("app.search.orchestrator.vector_search", new_callable=AsyncMock, return_value=[]),
+        patch("app.search.orchestrator.get_redis_client", return_value=async_redis),
+    ):
+        first = await client.post("/search", json=body)
+        second = await client.post("/search", json=body)
+        load_more = await client.post("/search", json={**body, "page": 2})
+
+    assert first.status_code == second.status_code == load_more.status_code == 200
+    assert first.json()["facets"] == second.json()["facets"]
+    assert len(first.json()["hits"]) == len(load_more.json()["hits"]) == 2
+
+    keys = await async_redis.keys(f"facets:{tenant_id}:*")
+    assert keys, "facets cache entry was not written to Redis"
+    assert 0 < await async_redis.ttl(keys[0]) <= 600
+
+    first_counts = {b["value"]: b["count"] for b in first.json()["facets"]["tags"]}
+    merged_counts = {b["value"]: b["count"] for b in load_more.json()["facets"]["tags"]}
+    assert first_counts["python"] == 2
+    assert merged_counts["python"] == 4

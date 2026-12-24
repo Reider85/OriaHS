@@ -104,6 +104,7 @@ async def search(
         mmr_config=settings.mmr,
         shadow_traffic_service=shadow_traffic_service,
         adaptive_k_config=settings.adaptive_k,
+        incremental_facets_config=settings.incremental_facets,
     )
 
     try:
