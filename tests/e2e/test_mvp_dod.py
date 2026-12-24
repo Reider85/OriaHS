@@ -24,6 +24,8 @@ from tests.e2e.conftest import (
     validate_dod_criteria_6,
 )
 
+pytestmark = pytest.mark.e2e
+
 
 @pytest.mark.slow
 async def test_dod_1_index_search_workflow(

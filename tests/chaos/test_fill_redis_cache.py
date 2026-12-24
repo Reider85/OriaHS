@@ -1,14 +1,12 @@
-"""Redis cache fill chaos test.
+"""Redis cache saturation chaos test (PR-09, PS-08).
 
-Tests system behavior when Redis cache is saturated.
-- Validates cache hit rate degradation
-- Checks fallback to direct database queries
-- Monitors performance impact
-- Verifies trace capture of cache issues
+Fills Redis with chaos-owned keys up to ``CHAOS_REDIS_FILL_PERCENTAGE`` of
+``CHAOS_REDIS_MAXMEMORY_MB``, verifies graceful degradation (cache still serves
+hits, search stays within SLO), then removes all chaos keys in ``finally``.
 """
 
 import json
-import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,241 +14,165 @@ import pytest
 from httpx import AsyncClient
 from opentelemetry import trace
 
-from app.observability.metrics import metrics
+from app.config import ChaosConfig
+
+
+def _cache_hit_rate(prometheus_sample: Callable[..., float]) -> float:
+    hits = prometheus_sample("embedding_cache_hits_total")
+    requests = prometheus_sample("embedding_cache_requests_total")
+    return hits / requests if requests else 0.0
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_degradation(
     client: AsyncClient,
-    redis_fill_command: str,
+    chaos_config: ChaosConfig,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
-    search_slo_timer,
-    trace_validation_config: dict[str, Any],
+    prometheus_sample,
     sample_documents,
 ):
-    """Test search performance when Redis cache is filled."""
-    check_slo, start_time = search_slo_timer
+    """Test search stays healthy and cache hit rate does not collapse under fill."""
+    baseline = await client.post("/search", json=mock_query)
+    assert baseline.status_code == 200, baseline.text
+    initial_requests = prometheus_sample("embedding_cache_requests_total")
 
-    # Get initial search result (with cache)
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    response.json()
+    async with redis_fill_fault() as stats:
+        assert stats["bytes_written"] >= stats["target_bytes"]
+        for _ in range(3):
+            response = await client.post("/search", json=mock_query)
+            assert response.status_code == 200, response.text
+            filled_result = response.json()
+            assert filled_result["latency_ms"] <= chaos_config.search_slo_ms
+            assert len(filled_result["hits"]) > 0
 
-    # Fill Redis cache (simulated)
-    # In real test, this would be done through Redis client
-    # For now, we'll simulate the effect
-    cache_filled = True
-    chaos_metrics("redis_cache_filled", int(cache_filled))
+        hit_rate = _cache_hit_rate(prometheus_sample)
+        assert hit_rate > 0.0, "Embedding cache hit rate collapsed to zero under Redis fill"
+        assert prometheus_sample("embedding_cache_requests_total") > initial_requests
+        chaos_metrics("cache_hit_rate", hit_rate)
+        chaos_metrics("search_with_filled_cache_ms", filled_result["latency_ms"])
 
-    # Perform search with filled cache
-    search_start = time.time()
-    response = await client.post("/search", json=mock_query)
-    search_end = time.time()
-
-    assert response.status_code == 200
-    filled_result = response.json()
-
-    # Should still work but with degraded performance
-    assert check_slo(), "Search exceeded SLO with filled cache"
-
-    # Record performance metrics
-    search_duration = (search_end - search_start) * 1000
-    chaos_metrics("search_with_filled_cache_ms", search_duration)
-
-    # Verify results are still valid
-    assert "hits" in filled_result
-    assert len(filled_result["hits"]) > 0
-
-    # Check cache hit rate (mock)
-    # In real implementation, check actual cache metrics
-    cache_hit_rate = 0.1  # Simulated low hit rate
-    chaos_metrics("cache_hit_rate", cache_hit_rate)
-
-    # Verify trace captures cache issues
-    tracer = trace.get_tracer(__name__)
-    with tracer.start_span("search_with_filled_cache") as span:
-        span.set_attribute("tenant_id", mock_query["tenant_id"])
-        span.set_attribute("cache_filled", True)
-        span.set_attribute("cache_hit_rate", cache_hit_rate)
-
-        # Check trace attributes
-        assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
-        assert span.attributes.get("cache_filled") is True
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_with_filled_cache") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("cache_filled", True)
+            span.set_attribute("cache_hit_rate", hit_rate)
+            assert span.attributes is not None
+            assert span.attributes.get("cache_filled") is True
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_metrics(
     client: AsyncClient,
-    redis_fill_command: str,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
+    prometheus_sample,
     sample_documents,
 ):
-    """Test metrics collection during Redis cache saturation."""
-    # Get initial metric values
-    initial_cache_errors = metrics.cache_errors_total._value._value
+    """Test embedding cache metrics under Redis saturation."""
+    initial_hits = prometheus_sample("embedding_cache_hits_total")
+    initial_requests = prometheus_sample("embedding_cache_requests_total")
 
-    # Fill Redis cache (simulated)
-    cache_filled = True
-    chaos_metrics("redis_cache_filled", int(cache_filled))
+    async with redis_fill_fault():
+        for _ in range(5):
+            response = await client.post("/search", json=mock_query)
+            assert response.status_code == 200, response.text
 
-    # Perform multiple searches
-    for _ in range(5):
-        response = await client.post("/search", json=mock_query)
-        assert response.status_code == 200
-
-    # Check metrics increment
-    final_cache_errors = metrics.cache_errors_total._value._value
-    assert final_cache_errors >= initial_cache_errors
-
-    # Check cache degradation metrics
-    degradation_labels = {"reason": "cache_saturation"}
-    chaos_metrics(
-        "cache_degradation_count", final_cache_errors - initial_cache_errors, degradation_labels
-    )
+        hits = prometheus_sample("embedding_cache_hits_total")
+        requests = prometheus_sample("embedding_cache_requests_total")
+        assert requests > initial_requests
+        assert hits > initial_hits
+        chaos_metrics("cache_degradation_count", requests - initial_requests)
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_performance_impact(
     client: AsyncClient,
-    redis_fill_command: str,
+    chaos_config: ChaosConfig,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
-    search_slo_timer,
     sample_documents,
 ):
-    """Test performance impact of Redis cache saturation."""
-    check_slo, start_time = search_slo_timer
-
-    # Test with different cache saturation levels
-    saturation_levels = [0.0, 0.5, 0.8, 0.95]  # cache fill ratios
-
-    for saturation in saturation_levels:
-        query_with_saturation = mock_query.copy()
-        query_with_saturation["query"] = f"test cache saturation {saturation}"
-
-        # Simulate cache saturation
-        chaos_metrics("cache_saturation_level", saturation)
-
-        # Measure search time
-        search_start = time.time()
-        response = await client.post("/search", json=query_with_saturation)
-        search_end = time.time()
-
-        assert response.status_code == 200
-
-        # Record performance metrics
-        search_duration = (search_end - search_start) * 1000
-        chaos_metrics(f"search_cache_saturation_{saturation}_ms", search_duration)
-
-        # Check SLO compliance
-        assert check_slo(), f"Search with {saturation} cache saturation exceeded SLO"
+    """Test search SLO across increasing Redis saturation levels."""
+    for saturation in (0.5, 0.8, chaos_config.redis_fill_percentage):
+        async with redis_fill_fault(percentage=saturation) as stats:
+            query = {**mock_query, "query": f"test cache saturation {saturation}"}
+            response = await client.post("/search", json=query)
+            assert response.status_code == 200, response.text
+            assert response.json()["latency_ms"] <= chaos_config.search_slo_ms
+            chaos_metrics(f"search_cache_saturation_{saturation}_ms", stats["bytes_written"])
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_trace_validation(
     client: AsyncClient,
-    redis_fill_command: str,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     trace_validation_config: dict[str, Any],
     sample_documents,
     metrics_report_dir: Path,
     chaos_metrics,
 ):
-    """Validate OpenTelemetry traces during Redis cache saturation."""
-    # Fill Redis cache (simulated)
-    cache_filled = True
-    chaos_metrics("redis_cache_filled", int(cache_filled))
+    """Validate exported OpenTelemetry spans during Redis saturation."""
+    async with redis_fill_fault() as stats:
+        chaos_metrics("redis_cache_filled", stats["keys_written"])
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_with_filled_cache") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("request_id", "chaos-redis-trace")
+            span.set_attribute("cache_filled", True)
 
-    # Perform search with filled cache
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200, response.text
 
-    # Check trace files
-    trace_files = list(metrics_report_dir.glob("trace_*.json"))
-    assert len(trace_files) > 0
-
-    # Validate trace content
-    for trace_file in trace_files[-1:]:  # Check most recent trace
-        trace_data = json.loads(trace_file.read_text())
-
-        # Check required attributes
-        for attr in trace_validation_config["required_attributes"]:
-            assert attr in trace_data["attributes"]
-
-        # Check cache-related spans
-        if "cache" in trace_data["name"]:
-            assert trace_data["attributes"].get("cache_filled") is True
-            assert trace_data["status"] is not None  # Should reflect cache issues
+    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
+    assert files, "No OpenTelemetry spans were exported"
+    trace_data = json.loads(files[-1].read_text())
+    for attr in trace_validation_config["required_attributes"]:
+        assert attr in trace_data["attributes"], f"Missing OTel attribute {attr}"
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_recovery(
     client: AsyncClient,
-    redis_fill_command: str,
+    redis_client,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
     sample_documents,
 ):
-    """Test recovery after Redis cache is cleared."""
-    # Fill Redis cache (simulated)
-    cache_filled = True
-    chaos_metrics("redis_cache_filled", int(cache_filled))
+    """Test recovery after chaos keys are removed from Redis."""
+    async with redis_fill_fault():
+        filled = await client.post("/search", json=mock_query)
+        assert filled.status_code == 200, filled.text
+        filled_result = filled.json()
 
-    # Perform search with filled cache
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    filled_result = response.json()
-
-    # Clear Redis cache (simulated)
-    cache_cleared = True
-    chaos_metrics("redis_cache_cleared", int(cache_cleared))
-
-    # Perform search after cache clear
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    cleared_result = response.json()
-
-    # Should have similar results but different performance characteristics
+    assert not await redis_client.keys("chaos:*"), "Chaos keys were not cleaned up"
+    cleared = await client.post("/search", json=mock_query)
+    assert cleared.status_code == 200, cleared.text
+    cleared_result = cleared.json()
     assert len(cleared_result["hits"]) == len(filled_result["hits"])
-
-    # Record recovery metrics
     chaos_metrics("cache_recovery_successful", 1)
-
-    # Check cache rebuild (mock)
-    cache_rebuild_time = 1.0  # seconds (simulated)
-    chaos_metrics("cache_rebuild_time_s", cache_rebuild_time)
 
 
 @pytest.mark.chaos
 async def test_fill_redis_cache_with_different_queries(
     client: AsyncClient,
-    redis_fill_command: str,
+    redis_fill_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
     sample_documents,
 ):
-    """Test Redis cache saturation with different query patterns."""
-    # Fill Redis cache (simulated)
-    cache_filled = True
-    chaos_metrics("redis_cache_filled", int(cache_filled))
-
-    # Test different query types
-    query_types = [
-        {"query": "common test query", "tenant_id": "chaos-test-tenant"},
-        {"query": "rare test query", "tenant_id": "chaos-test-tenant"},
-        {"query": "edge case query", "tenant_id": "chaos-test-tenant"},
-    ]
-
-    for query_type in query_types:
-        response = await client.post("/search", json=query_type)
-        assert response.status_code == 200
-
-        # Record query-specific metrics
-        query_type_name = query_type["query"].replace(" ", "_")
-        chaos_metrics(f"query_type_{query_type_name}_cache_hit", 0)  # Simulated miss
-
-        result = response.json()
-        assert "hits" in result
-        assert len(result["hits"]) > 0
+    """Test Redis saturation with varied query patterns."""
+    async with redis_fill_fault():
+        for query_text in ("common test query", "rare test query", "edge case query"):
+            query = {**mock_query, "query": query_text}
+            response = await client.post("/search", json=query)
+            assert response.status_code == 200, response.text
+            result = response.json()
+            assert "hits" in result
+            assert len(result["hits"]) > 0
+            chaos_metrics(f"query_type_{query_text.replace(' ', '_')}_cache_hit", 0)

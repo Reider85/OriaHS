@@ -1,9 +1,8 @@
-"""Qdrant kill chaos test.
+"""Qdrant kill chaos test (PR-09, PS-08).
 
-Tests system resilience when Qdrant becomes unavailable.
-- Verifies graceful degradation to lexical-only search
-- Validates OpenTelemetry traces capture the failure
-- Checks metrics and SLO compliance
+Verifies graceful degradation to lexical-only search when Qdrant is stopped,
+checks Prometheus metrics / SLO / OpenTelemetry traces, and always restores
+Qdrant before the next scenario.
 """
 
 import asyncio
@@ -15,211 +14,134 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from opentelemetry import trace
-from opentelemetry.trace import SpanKind
 
 from app.config import ChaosConfig
-from app.observability.metrics import metrics
+
+
+def _latest_trace(metrics_report_dir: Path) -> dict[str, Any]:
+    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
+    assert files, "No OpenTelemetry spans were exported"
+    return json.loads(files[-1].read_text())
 
 
 @pytest.mark.chaos
 async def test_kill_qdrant_degraded_mode(
     client: AsyncClient,
     chaos_config: ChaosConfig,
-    qdrant_kill_command: str,
-    session,
+    qdrant_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
-    search_slo_timer,
-    trace_validation_config: dict[str, Any],
     sample_documents,
 ):
-    """Test graceful degradation when Qdrant is killed."""
-    check_slo, start_time = search_slo_timer
+    """Test graceful degradation (lexical-only) when Qdrant is stopped."""
+    baseline = await client.post("/search", json=mock_query)
+    assert baseline.status_code == 200, baseline.text
+    assert baseline.json()["degraded"] is False
 
-    # Get initial search result (both channels working)
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    response.json()
+    async with qdrant_fault():
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200, response.text
+        result = response.json()
 
-    # Kill Qdrant container
-    import subprocess
+        # Postcondition (PR-09): degraded=True, total_vector=0, no 5xx.
+        assert result["degraded"] is True
+        assert result["total_vector"] == 0
+        assert result["total_lexical"] > 0
+        assert len(result["hits"]) > 0
+        assert result["latency_ms"] <= chaos_config.search_slo_ms
 
-    result = await asyncio.to_thread(
-        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
-    )
-    assert result.returncode == 0, f"Failed to kill Qdrant: {result.stderr}"
+        chaos_metrics("search_after_qdrant_kill", len(result["hits"]))
 
-    # Wait for health check to detect failure
-    await asyncio.sleep(2)
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_after_qdrant_kill") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("qdrant_killed", True)
+            assert span.attributes is not None
+            assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
+            assert span.attributes.get("qdrant_killed") is True
 
-    # Attempt search after Qdrant death
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-
-    result = response.json()
-
-    # Verify degradation
-    assert "hits" in result
-    assert len(result["hits"]) > 0  # Should still return lexical results
-
-    # Check degraded flag in response
-    if "debug" in result and result["debug"]:
-        assert result["debug"].get("degraded") is True
-        assert "vector_channel_failed" in result["debug"].get("errors", [])
-
-    # Verify SLO compliance
-    assert check_slo(), "Search exceeded SLO after Qdrant kill"
-
-    # Record chaos metrics
-    chaos_metrics("search_after_qdrant_kill", len(result["hits"]))
-
-    # Verify OpenTelemetry trace
-    tracer = trace.get_tracer(__name__)
-    with tracer.start_span("search_after_qdrant_kill") as span:
-        span.set_attribute("tenant_id", mock_query["tenant_id"])
-        span.set_attribute("qdrant_killed", True)
-
-        # Check trace attributes
-        assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
-        assert span.attributes.get("qdrant_killed") is True
-
-    # Restore Qdrant
-    restore_command = f"docker restart {chaos_config.qdrant_container_name}"
-    await asyncio.to_thread(
-        subprocess.run, restore_command, shell=True, capture_output=True, text=True
-    )
-    await asyncio.sleep(5)  # Wait for restart
-
-    # Verify recovery
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    recovery_result = response.json()
-
-    # Should have more results after recovery
+    # Postcondition after restore (Qdrant container started by qdrant_fault).
+    recovered = await client.post("/search", json=mock_query)
+    assert recovered.status_code == 200, recovered.text
+    recovery_result = recovered.json()
+    assert recovery_result["degraded"] is False
+    assert recovery_result["total_vector"] > 0
     assert len(recovery_result["hits"]) >= len(result["hits"])
 
 
 @pytest.mark.chaos
 async def test_kill_qdrant_metrics(
     client: AsyncClient,
-    chaos_config: ChaosConfig,
-    qdrant_kill_command: str,
+    qdrant_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
+    prometheus_sample,
     sample_documents,
 ):
-    """Test metrics collection during Qdrant failure."""
-    # Get initial metric values
-    initial_degraded = metrics.search_degraded_total._value._value
+    """Test ``search_degraded_total`` increments during Qdrant failure."""
+    labels = {"reason": "qdrant_unavailable"}
+    initial_degraded = prometheus_sample("search_degraded_total", labels)
 
-    # Kill Qdrant
-    import subprocess
+    async with qdrant_fault():
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200, response.text
+        assert response.json()["degraded"] is True
 
-    await asyncio.to_thread(
-        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
-    )
-    await asyncio.sleep(2)
-
-    # Perform search
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-
-    # Check metrics increment
-    final_degraded = metrics.search_degraded_total._value._value
-    assert final_degraded > initial_degraded
-
-    # Check specific degradation reason
-    degradation_labels = {"reason": "qdrant_unavailable"}
-    chaos_metrics("degradation_reason", final_degraded - initial_degraded, degradation_labels)
+        final_degraded = prometheus_sample("search_degraded_total", labels)
+        assert final_degraded > initial_degraded
+        chaos_metrics("degradation_reason", final_degraded - initial_degraded, labels)
 
 
 @pytest.mark.chaos
 async def test_kill_qdrant_trace_validation(
     client: AsyncClient,
-    chaos_config: ChaosConfig,
-    qdrant_kill_command: str,
+    qdrant_fault,
     mock_query: dict[str, Any],
     trace_validation_config: dict[str, Any],
     sample_documents,
     metrics_report_dir: Path,
 ):
-    """Validate OpenTelemetry traces after Qdrant kill."""
-    import subprocess
+    """Validate exported OpenTelemetry spans after Qdrant kill."""
+    async with qdrant_fault():
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_after_qdrant_kill") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("request_id", "chaos-qdrant-trace")
 
-    await asyncio.to_thread(
-        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
-    )
-    await asyncio.sleep(2)
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200, response.text
 
-    # Perform search
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-
-    # Check trace files
-    trace_files = list(metrics_report_dir.glob("trace_*.json"))
-    assert len(trace_files) > 0
-
-    # Validate trace content
-    for trace_file in trace_files[-1:]:  # Check most recent trace
-        trace_data = json.loads(trace_file.read_text())
-
-        # Check required attributes
-        for attr in trace_validation_config["required_attributes"]:
-            assert attr in trace_data["attributes"]
-
-        # Check service span
-        assert trace_data["name"] == "search"
-        assert trace_data["kind"] == SpanKind.SERVER.value
-
-        # Check error handling in trace
-        if "qdrant" in trace_data["name"]:
-            assert trace_data["status"] is not None
+    trace_data = _latest_trace(metrics_report_dir)
+    for attr in trace_validation_config["required_attributes"]:
+        assert attr in trace_data["attributes"], f"Missing OTel attribute {attr}"
+    assert trace_data["status"] is not None
 
 
 @pytest.mark.chaos
 async def test_kill_qdrant_recovery_time(
     client: AsyncClient,
-    chaos_config: ChaosConfig,
-    qdrant_kill_command: str,
+    qdrant_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
     sample_documents,
 ):
-    """Test recovery time after Qdrant restart."""
-    import subprocess
+    """Test Qdrant recovery time and postcondition after restart."""
+    kill_time = time.monotonic()
+    async with qdrant_fault():
+        degraded = await client.post("/search", json=mock_query)
+        assert degraded.status_code == 200
+        assert degraded.json()["degraded"] is True
 
-    # Kill Qdrant
-    await asyncio.to_thread(
-        subprocess.run, qdrant_kill_command, shell=True, capture_output=True, text=True
-    )
-    kill_time = time.time()
-
-    # Wait and restart
-    await asyncio.sleep(2)
-    restore_command = f"docker restart {chaos_config.qdrant_container_name}"
-    await asyncio.to_thread(
-        subprocess.run, restore_command, shell=True, capture_output=True, text=True
-    )
-
-    # Monitor recovery
-    recovery_start = time.time()
-    max_wait = 30  # seconds
+    deadline = time.monotonic() + 30
     recovered = False
-
-    while time.time() - recovery_start < max_wait:
-        try:
-            response = await client.post("/search", json=mock_query)
-            if response.status_code == 200:
-                recovered = True
-                break
-        except Exception:
-            pass
+    while time.monotonic() < deadline:
+        response = await client.post("/search", json=mock_query)
+        if response.status_code == 200 and response.json()["degraded"] is False:
+            recovered = True
+            break
         await asyncio.sleep(1)
 
-    assert recovered, f"Qdrant not recovered within {max_wait} seconds"
-
-    recovery_time = time.time() - kill_time
+    assert recovered, "Qdrant did not recover within 30 seconds"
+    recovery_time = time.monotonic() - kill_time
     chaos_metrics("qdrant_recovery_time_s", recovery_time)
-
-    # Recovery should be reasonable (less than 30 seconds)
     assert recovery_time < 30, f"Qdrant recovery took too long: {recovery_time}s"

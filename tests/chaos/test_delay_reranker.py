@@ -1,217 +1,238 @@
-"""Reranker delay chaos test.
+"""Reranker delay chaos test (PR-09, PS-08).
 
-Tests system behavior when reranker becomes slow/unavailable.
-- Validates circuit breaker activation
-- Checks fallback to fusion-only search
-- Verifies trace capture of reranker degradation
-- Monitors performance impact
+Injects a real delay/timeout into the reranker via FastAPI dependency
+overrides, verifies circuit breaker activation and fusion-only fallback, then
+restores all overrides in ``finally`` and checks breaker recovery.
 """
 
 import asyncio
 import json
 import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from opentelemetry import trace
 
-from app.observability.metrics import metrics
+from app.api.deps import get_circuit_breaker, get_reranker_service, get_speculative_reranker
+from app.config import ChaosConfig, CircuitBreakerConfig, get_settings
+from app.reranker.circuit_breaker import RerankerCircuitBreaker
+from app.reranker.exceptions import RerankerTimeoutException
+from app.reranker.schemas import RerankCandidate, RerankResult
+from app.reranker.service import RerankerService
+
+
+class _DelayedReranker:
+    """Test double that sleeps ``delay_ms`` and then raises a rerank timeout."""
+
+    def __init__(self, base: RerankerService, delay_ms: int) -> None:
+        self._base = base
+        self._delay_ms = delay_ms
+
+    @property
+    def config(self) -> Any:
+        return self._base.config
+
+    async def rerank(
+        self, query: str, docs: list[RerankCandidate], top_k: int | None = None
+    ) -> list[RerankResult]:
+        await asyncio.sleep(self._delay_ms / 1000.0)
+        raise RerankerTimeoutException(
+            f"Injected chaos reranker delay of {self._delay_ms}ms exceeded timeout"
+        )
+
+
+@pytest.fixture
+def reranker_delay_fault(app: FastAPI, reranker_delay_config: dict[str, int]):
+    """Inject reranker delay + short-cooldown breaker; restore overrides on exit."""
+
+    @asynccontextmanager
+    async def _fault(delay_ms: int | None = None) -> AsyncIterator[dict[str, Any]]:
+        delay = delay_ms if delay_ms is not None else reranker_delay_config["mock_delay_ms"]
+        settings = get_settings()
+        dependencies = (get_reranker_service, get_circuit_breaker, get_speculative_reranker)
+        originals = {dep: app.dependency_overrides.get(dep) for dep in dependencies}
+
+        delayed = _DelayedReranker(get_reranker_service(), delay)
+        breaker = RerankerCircuitBreaker(
+            config=CircuitBreakerConfig(cooldown_seconds=2.0, window_seconds=10.0)
+        )
+        # Disable speculative path so orchestrator uses _plain_rerank -> breaker.call.
+        app.dependency_overrides[get_reranker_service] = lambda: delayed
+        app.dependency_overrides[get_circuit_breaker] = lambda: breaker
+        app.dependency_overrides[get_speculative_reranker] = lambda: None
+        try:
+            yield {
+                "delay_ms": delay,
+                "breaker": breaker,
+                "timeout_ms": settings.reranker.timeout_ms,
+            }
+        finally:
+            for dep, original in originals.items():
+                if original is None:
+                    app.dependency_overrides.pop(dep, None)
+                else:
+                    app.dependency_overrides[dep] = original
+
+    return _fault
 
 
 @pytest.mark.chaos
 async def test_delay_reranker_circuit_breaker(
     client: AsyncClient,
+    chaos_config: ChaosConfig,
     reranker_delay_config: dict[str, int],
+    reranker_delay_fault: Callable[..., Any],
     mock_query: dict[str, Any],
     chaos_metrics,
-    search_slo_timer,
-    trace_validation_config: dict[str, Any],
+    prometheus_sample,
     sample_documents,
 ):
-    """Test circuit breaker activation when reranker is delayed."""
-    check_slo, start_time = search_slo_timer
+    """Test circuit breaker activation when reranker times out."""
+    async with reranker_delay_fault(delay_ms=reranker_delay_config["mock_delay_ms"]) as fault:
+        breaker: RerankerCircuitBreaker = fault["breaker"]
+        for _ in range(3):
+            if breaker.state() == "open":
+                break
+            response = await client.post("/search", json=mock_query)
+            assert response.status_code == 200, response.text
+            assert response.json()["latency_ms"] <= chaos_config.search_slo_ms
 
-    # Configure mock reranker delay
-    # This would normally be done through dependency injection
-    delay_ms = reranker_delay_config["mock_delay_ms"]
+        assert breaker.state() == "open", "Circuit breaker did not open after reranker timeouts"
+        assert prometheus_sample("circuit_breaker_state", {"component": "reranker"}) == 2.0
+        assert prometheus_sample("circuit_breaker_opened_total", {"component": "reranker"}) > 0
 
-    # Perform search with normal reranker
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-    response.json()
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200
+        result = response.json()
+        assert result["degraded"] is False  # vector channel still healthy
+        assert any(
+            (hit.get("debug") or {}).get("rerank_degraded") is True for hit in result["hits"]
+        )
+        chaos_metrics("circuit_breaker_open", 1)
 
-    # Simulate reranner delay (mock implementation)
-    # In real test, this would be done through test doubles
-    await asyncio.sleep(delay_ms / 1000)  # Convert to seconds
-
-    # Perform search with delayed reranker
-    delayed_start = time.time()
-    response = await client.post("/search", json=mock_query)
-    delayed_end = time.time()
-
-    assert response.status_code == 200
-    response.json()
-
-    # Should complete despite reranker delay
-    assert check_slo(), "Search exceeded SLO with reranker delay"
-
-    # Record metrics
-    actual_duration = (delayed_end - delayed_start) * 1000
-    chaos_metrics("search_with_reranker_delay_ms", actual_duration)
-
-    # Check circuit breaker state (mock)
-    # In real implementation, check actual circuit breaker state
-    circuit_breaker_open = actual_duration > reranker_delay_config["timeout_ms"]
-    chaos_metrics("circuit_breaker_open", int(circuit_breaker_open))
-
-    # Verify trace captures reranker delay
-    tracer = trace.get_tracer(__name__)
-    with tracer.start_span("search_with_reranker_delay") as span:
-        span.set_attribute("tenant_id", mock_query["tenant_id"])
-        span.set_attribute("reranker_delay_ms", delay_ms)
-        span.set_attribute("circuit_breaker_open", circuit_breaker_open)
-
-        # Check trace attributes
-        assert span.attributes.get("tenant_id") == mock_query["tenant_id"]
-        assert span.attributes.get("reranker_delay_ms") == delay_ms
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_with_reranker_delay") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("reranker_delay_ms", fault["delay_ms"])
+            span.set_attribute("circuit_breaker_open", True)
+            assert span.attributes is not None
+            assert span.attributes.get("reranker_delay_ms") == fault["delay_ms"]
 
 
 @pytest.mark.chaos
 async def test_delay_reranker_degradation_flag(
     client: AsyncClient,
-    reranker_delay_config: dict[str, int],
+    reranker_delay_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
+    prometheus_sample,
     sample_documents,
 ):
-    """Test reranker degradation flag in response."""
-    # Configure significant delay to trigger degradation
+    """Test ``rerank_degraded`` flag and breaker metric after reranker timeout."""
+    initial_opened = prometheus_sample("circuit_breaker_opened_total", {"component": "reranker"})
+    async with reranker_delay_fault(delay_ms=100):
+        for _ in range(3):
+            response = await client.post("/search", json=mock_query)
+            assert response.status_code == 200, response.text
 
-    # Perform search with delayed reranker
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-
-    result = response.json()
-
-    # Check degradation flag in response
-    if "debug" in result and result["debug"]:
-        assert result["debug"].get("rerank_degraded") is True
-        assert "rerank_timeout" in result["debug"].get("errors", [])
-
-    # Record degradation metrics
-    chaos_metrics("reranker_degraded_count", 1)
-
-    # Check metrics increment
-    rerank_degraded_count = metrics.rerank_degraded_total._value._value
-    assert rerank_degraded_count > 0
+        result = response.json()
+        assert result["degraded"] is False
+        assert any(
+            (hit.get("debug") or {}).get("rerank_degraded") is True for hit in result["hits"]
+        )
+        chaos_metrics("reranker_degraded_count", 1)
+        assert (
+            prometheus_sample("circuit_breaker_opened_total", {"component": "reranker"})
+            > initial_opened
+        )
 
 
 @pytest.mark.chaos
 async def test_delay_reranker_performance_impact(
     client: AsyncClient,
-    reranker_delay_config: dict[str, int],
+    chaos_config: ChaosConfig,
+    reranker_delay_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
-    search_slo_timer,
     sample_documents,
 ):
-    """Test performance impact of reranker delays."""
-    check_slo, start_time = search_slo_timer
-
-    # Test with different delay levels
-    delay_levels = [0, 100, 500, 1000]  # ms
-
-    for delay_ms in delay_levels:
-        query_with_delay = mock_query.copy()
-        query_with_delay["query"] = f"test delay {delay_ms}ms"
-
-        # Simulate delay
-        if delay_ms > 0:
-            await asyncio.sleep(delay_ms / 1000)
-
-        # Measure search time
-        search_start = time.time()
-        response = await client.post("/search", json=query_with_delay)
-        search_end = time.time()
-
-        assert response.status_code == 200
-
-        # Record performance metrics
-        search_duration = (search_end - search_start) * 1000
-        chaos_metrics(f"search_delay_{delay_ms}_ms", search_duration)
-
-        # Check SLO compliance
-        assert check_slo(), f"Search with {delay_ms}ms delay exceeded SLO"
+    """Test search SLO compliance across multiple injected delay levels."""
+    for delay_ms in (0, 100, 300):
+        async with reranker_delay_fault(delay_ms=delay_ms):
+            query = {**mock_query, "query": f"test delay {delay_ms}ms"}
+            search_start = time.monotonic()
+            response = await client.post("/search", json=query)
+            duration_ms = (time.monotonic() - search_start) * 1000
+            assert response.status_code == 200, response.text
+            assert response.json()["latency_ms"] <= chaos_config.search_slo_ms
+            assert duration_ms <= chaos_config.search_slo_ms + 500
+            chaos_metrics(f"search_delay_{delay_ms}_ms", duration_ms)
 
 
 @pytest.mark.chaos
 async def test_delay_reranker_trace_validation(
     client: AsyncClient,
     reranker_delay_config: dict[str, int],
+    reranker_delay_fault,
     mock_query: dict[str, Any],
     trace_validation_config: dict[str, Any],
     sample_documents,
     metrics_report_dir: Path,
 ):
-    """Validate OpenTelemetry traces during reranker delay."""
-    # Configure delay
-    delay_ms = reranker_delay_config["mock_delay_ms"]
+    """Validate OpenTelemetry trace attributes during injected reranker delay."""
+    async with reranker_delay_fault(delay_ms=100) as fault:
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span("search_with_reranker_delay") as span:
+            span.set_attribute("tenant_id", mock_query["tenant_id"])
+            span.set_attribute("request_id", "chaos-reranker-trace")
+            span.set_attribute("reranker_delay_ms", fault["delay_ms"])
 
-    # Perform search with delayed reranker
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
+        response = await client.post("/search", json=mock_query)
+        assert response.status_code == 200, response.text
 
-    # Check trace files
-    trace_files = list(metrics_report_dir.glob("trace_*.json"))
-    assert len(trace_files) > 0
-
-    # Validate trace content
-    for trace_file in trace_files[-1:]:  # Check most recent trace
-        trace_data = json.loads(trace_file.read_text())
-
-        # Check required attributes
-        for attr in trace_validation_config["required_attributes"]:
-            assert attr in trace_data["attributes"]
-
-        # Check reranker span
-        if "rerank" in trace_data["name"]:
-            assert trace_data["attributes"].get("reranker_delay_ms") == delay_ms
-            assert trace_data["status"] is not None  # Should reflect timeout
+    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
+    assert files, "No OpenTelemetry spans were exported"
+    trace_data = json.loads(files[-1].read_text())
+    for attr in trace_validation_config["required_attributes"]:
+        assert attr in trace_data["attributes"], f"Missing OTel attribute {attr}"
+    assert trace_data["attributes"].get("reranker_delay_ms") == 100
+    assert reranker_delay_config["timeout_ms"] > 0
 
 
 @pytest.mark.chaos
 async def test_delay_reranker_circuit_breaker_recovery(
     client: AsyncClient,
-    reranker_delay_config: dict[str, int],
+    reranker_delay_fault,
     mock_query: dict[str, Any],
     chaos_metrics,
+    prometheus_sample,
     sample_documents,
 ):
-    """Test circuit breaker recovery after reranker delay."""
-    # Simulate repeated failures to open circuit breaker
-    delay_ms = reranker_delay_config["mock_delay_ms"]
+    """Test breaker closes again after fault removal and cooldown."""
+    async with reranker_delay_fault(delay_ms=100) as fault:
+        breaker: RerankerCircuitBreaker = fault["breaker"]
+        for _ in range(3):
+            if breaker.state() == "open":
+                break
+            assert (await client.post("/search", json=mock_query)).status_code == 200
+        assert breaker.state() == "open"
 
-    # Perform multiple searches with delay
-    for _ in range(3):
-        await asyncio.sleep(delay_ms / 1000)
+    # Fault removed: expect breaker to transition open → half_open → closed.
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
         response = await client.post("/search", json=mock_query)
-        assert response.status_code == 200
+        assert response.status_code == 200, response.text
+        if prometheus_sample("circuit_breaker_state", {"component": "reranker"}) == 0.0:
+            break
+        await asyncio.sleep(0.5)
 
-    # Circuit breaker should be open now
-    chaos_metrics("circuit_breaker_open_count", 1)
-
-    # Wait for recovery (mock implementation)
-    await asyncio.sleep(2)  # Circuit breaker cooldown
-
-    # Perform search without delay
-    response = await client.post("/search", json=mock_query)
-    assert response.status_code == 200
-
-    # Circuit breaker should be closed now
-    chaos_metrics("circuit_breaker_closed_count", 1)
-
-    # Should have normal performance
+    assert prometheus_sample("circuit_breaker_state", {"component": "reranker"}) == 0.0
     result = response.json()
     assert len(result["hits"]) > 0
+    assert not any((hit.get("debug") or {}).get("rerank_degraded") for hit in result["hits"])
+    chaos_metrics("circuit_breaker_closed_count", 1)

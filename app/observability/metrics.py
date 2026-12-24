@@ -530,6 +530,27 @@ rate_limiter_failures_total = Counter(
     labelnames=["outcome"],  # "fail_open", "fail_closed"
 )
 
+# ---------------------------------------------------------------------------
+# Chaos engineering weekly runner (PR-09, PS-08)
+# ---------------------------------------------------------------------------
+chaos_scenarios_passed_total = Counter(
+    "chaos_scenarios_passed_total",
+    "Total successful chaos engineering scenarios.",
+    labelnames=["scenario"],
+)
+
+chaos_scenarios_failed_total = Counter(
+    "chaos_scenarios_failed_total",
+    "Total failed chaos engineering scenarios.",
+    labelnames=["scenario"],
+)
+
+chaos_last_run_timestamp = Gauge(
+    "chaos_last_run_timestamp",
+    "Unix timestamp of the last chaos engineering weekly run.",
+)
+
+
 __all__ = [
     "dead_letter_count",
     "dead_letters_total",
@@ -605,6 +626,10 @@ __all__ = [
     "incremental_facets_cache_errors_total",
     "incremental_facets_cache_evictions_total",
     "incremental_facets_merge_total",
+    # Chaos engineering (PR-09, PS-08)
+    "chaos_scenarios_passed_total",
+    "chaos_scenarios_failed_total",
+    "chaos_last_run_timestamp",
 ]
 
 

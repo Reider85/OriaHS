@@ -22,6 +22,8 @@ from tests.e2e.conftest import (
     poll_until,
 )
 
+pytestmark = pytest.mark.e2e
+
 
 def _cb_state_open(metrics_text: str) -> bool:
     """Parse circuit_breaker_state gauge and return True if state=2 (open)."""

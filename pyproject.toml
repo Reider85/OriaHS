@@ -109,7 +109,8 @@ pythonpath = ["."]
 markers = [
     "slow: long-running tests (embedding model load, docker-dependent).",
     "gpu: requires a CUDA device; skipped by default, run with -m gpu.",
-    "chaos: chaos engineering tests (infrastructure resilience).",
+    "chaos: chaos engineering tests (infrastructure resilience, non-prod only).",
+    "e2e: end-to-end tests requiring the full Docker stack.",
     "integration: integration tests requiring Docker (PG/Qdrant/Redis containers).",
 ]
 addopts = "-m 'not slow'"

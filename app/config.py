@@ -342,7 +342,11 @@ class ShadowTrafficConfig(BaseSettings):
 
 
 class ChaosConfig(BaseSettings):
-    """Chaos engineering configuration (weekly experiments)."""
+    """Chaos engineering configuration (weekly experiments, PR-09, PS-08).
+
+    All ``CHAOS_*`` env vars override the defaults below. Production guard
+    (:meth:`ensure_non_production`) must be called before any fault injection.
+    """
 
     model_config = SettingsConfigDict(env_prefix="CHAOS_", env_file=".env", extra="ignore")
 
@@ -350,7 +354,33 @@ class ChaosConfig(BaseSettings):
     environment: str = "staging"
     qdrant_kill_seconds: int = 60
     reranker_delay_ms: int = 1000
-    redis_fill_percentage: float = 0.95
+    redis_fill_percentage: float = Field(0.95, ge=0.0, le=1.0)
+
+    # Infrastructure coordinates (must match docker-compose.yml service names).
+    qdrant_host: str = "localhost"
+    qdrant_port: int = 6333
+    qdrant_container_name: str = "oriahs-qdrant"
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+    redis_container_name: str = "oriahs-redis"
+    redis_maxmemory_mb: int = 16
+
+    # Runner / SLO settings.
+    api_base_url: str = "http://localhost:8000"
+    search_slo_ms: int = 1000
+    metrics_port: int = 9090
+    metrics_gateway: str | None = None
+    report_s3_bucket: str | None = None
+    report_output_dir: str = "chaos_reports"
+    run_timeout_seconds: int = 1800
+
+    def ensure_non_production(self) -> None:
+        """Refuse to run chaos experiments in production (PR-09)."""
+        if self.environment.strip().lower() in {"prod", "production"}:
+            raise RuntimeError(
+                "Chaos engineering in production is forbidden "
+                f"(CHAOS_ENVIRONMENT={self.environment!r})"
+            )
 
 
 class AdaptiveKConfig(BaseSettings):
