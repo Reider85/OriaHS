@@ -26,77 +26,84 @@ async def _index_document(client, tenant_id) -> None:
     )
 
 
+async def _seed_user(engine, user_id, tenant_id, *, vector=None, click_count=0, version=0):
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.utils.pgvector import pgvector_literal
+
+    factory = async_sessionmaker(bind=engine, expire_on_commit=False)
+    async with factory() as session:
+        await session.execute(
+            text(
+                "INSERT INTO users (id, tenant_id, profile_vector, profile_version, click_count) "
+                "VALUES (:id, :tenant_id, CAST(:vector AS vector), :version, :click_count)"
+            ),
+            {
+                "id": user_id,
+                "tenant_id": tenant_id,
+                "vector": pgvector_literal(vector) if vector is not None else None,
+                "version": version,
+                "click_count": click_count,
+            },
+        )
+        await session.commit()
+
+
 @pytest.mark.integration
-async def test_gdpr_delete_endpoint(wired_app, async_redis):
-    """Test GDPR delete endpoint resets user profile."""
+async def test_gdpr_delete_endpoint(wired_app, async_redis, engine):
+    """PS-06: GDPR delete uses the user's real tenant_id (admin key)."""
     app, client = wired_app
+    user_id, tenant_id = uuid4(), uuid4()
+    await _seed_user(engine, user_id, tenant_id)
 
-    # Create a user (simulate user creation)
-    user_id = uuid4()
-
-    # Mock personalization service to track calls
     with patch("app.services.personalization.PersonalizationService") as mock_service_class:
         mock_service = AsyncMock()
         mock_service.gdpr_delete = AsyncMock()
         mock_service_class.return_value = mock_service
 
-        # Call GDPR delete endpoint
         response = await client.delete(f"/users/{user_id}")
 
-        # Verify response
         assert response.status_code == 200
         assert response.json() == {"deleted": True}
-
-        # Verify service was called
-        mock_service.gdpr_delete.assert_called_once_with(user_id, user_id)
+        mock_service.gdpr_delete.assert_awaited_once_with(user_id, tenant_id)
 
 
 @pytest.mark.integration
 async def test_gdpr_delete_endpoint_not_found(wired_app, async_redis):
-    """Test GDPR delete endpoint returns 200 even for non-existent users (idempotent)."""
+    """PS-06: unknown user under admin key is an idempotent 200 no-op."""
     app, client = wired_app
-
-    user_id = uuid4()
 
     with patch("app.services.personalization.PersonalizationService") as mock_service_class:
         mock_service = AsyncMock()
         mock_service.gdpr_delete = AsyncMock()
         mock_service_class.return_value = mock_service
 
-        # Call GDPR delete endpoint for non-existent user
-        response = await client.delete(f"/users/{user_id}")
+        response = await client.delete(f"/users/{uuid4()}")
 
-        # Verify response (idempotent 200)
         assert response.status_code == 200
         assert response.json() == {"deleted": True}
-
-        # Service still called (implementation handles non-existent users gracefully)
-        mock_service.gdpr_delete.assert_called_once_with(user_id, user_id)
+        mock_service.gdpr_delete.assert_not_awaited()
 
 
 @pytest.mark.integration
-async def test_get_user_profile_endpoint(wired_app, async_redis):
-    """Test user profile export endpoint."""
+async def test_get_user_profile_endpoint(wired_app, async_redis, engine):
+    """PS-06: profile export returns real values for an existing user."""
     app, client = wired_app
+    user_id, tenant_id = uuid4(), uuid4()
+    vector = [0.1] * 1024
+    await _seed_user(engine, user_id, tenant_id, vector=vector, click_count=3, version=2)
 
-    user_id = uuid4()
+    response = await client.get(f"/users/{user_id}/profile")
 
-    with patch("app.services.personalization.PersonalizationService") as mock_service_class:
-        mock_service = AsyncMock()
-        mock_service.get_profile_vector = AsyncMock(return_value=None)
-        mock_service_class.return_value = mock_service
-
-        # Call profile export endpoint
-        response = await client.get(f"/users/{user_id}/profile")
-
-        # Verify response structure
-        assert response.status_code == 200
-        data = response.json()
-        assert "user_id" in data
-        assert "click_count" in data
-        assert "profile_version" in data
-        assert "profile_vector" in data
-        assert data["user_id"] == str(user_id)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["user_id"] == str(user_id)
+    assert data["tenant_id"] == str(tenant_id)
+    assert data["click_count"] == 3
+    assert data["profile_version"] == 2
+    assert len(data["profile_vector"]) == 1024
+    np.testing.assert_allclose(data["profile_vector"], vector, atol=1e-6)
 
 
 @pytest.mark.integration

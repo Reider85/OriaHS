@@ -295,6 +295,12 @@ profile_vector_dimension = Gauge(
     ["tenant_id"],
 )
 
+# GDPR compliance (PS-06): unlabeled to keep cardinality bounded (PS-18)
+gdpr_deletes_total = Counter(
+    "gdpr_deletes_total",
+    "Total GDPR profile resets (default + contextual profiles).",
+)
+
 # Contextual personalization metrics (PR-05)
 contextual_profile_used_total = Counter(
     "contextual_profile_used_total",
@@ -591,6 +597,8 @@ __all__ = [
     # API hardening metrics (PS-02)
     "rate_limit_rejections_total",
     "rate_limiter_failures_total",
+    # GDPR compliance (PS-06)
+    "gdpr_deletes_total",
 ]
 
 

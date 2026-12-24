@@ -307,3 +307,28 @@ class ShadowComparisonResponse(BaseModel):
     treatment: VariantMetrics
 
     model_config = ConfigDict(extra="forbid")
+
+
+# ---------------------------------------------------------------------------
+# PS-06: GDPR user profile export/delete models (ARCHITECT §10.4)
+# ---------------------------------------------------------------------------
+
+
+class UserProfileResponse(BaseModel):
+    """Response of ``GET /users/{user_id}/profile`` (PR-01, PS-06)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    tenant_id: UUID
+    click_count: int
+    profile_version: int
+    profile_vector: list[float] | None
+
+
+class GdprDeleteResponse(BaseModel):
+    """Response of ``DELETE /users/{user_id}`` (PR-01, PS-06)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleted: bool

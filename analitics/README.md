@@ -636,12 +636,14 @@ See [Known boundaries](#15-known-boundaries-and-current-limitations) for the cur
 
 ### 6.6 Users and GDPR endpoints
 
+Both endpoints require tenant API-key authentication (`X-API-Key` or `Authorization: Bearer`, PS-01). A tenant key can only access users belonging to its own `tenant_id`; an unknown or cross-tenant user yields `404` (the existence of another tenant's user is never disclosed). An admin key may operate across tenants, always using the user's real `tenant_id` from the database (never `user_id` as `tenant_id`).
+
 | Endpoint | Behaviour |
 |---|---|
-| `DELETE /users/{user_id}` | resets profile vector, click count, and profile version; removes contextual profiles; returns `{"deleted": true}` |
-| `GET /users/{user_id}/profile` | profile export endpoint; currently returns a placeholder structure rather than a populated profile |
+| `DELETE /users/{user_id}` | resets `profile_vector` to `NULL`, `click_count` to `0`, `profile_version` to `0` and deletes all `user_context_profiles`; keeps the `users` row for audit (ARCHITECT §10.4); increments `gdpr_deletes_total`; returns `200 {"deleted": true}`. Idempotent: repeating the call, or calling for an unknown user with an admin key, also returns `200 {"deleted": true}` without creating a row |
+| `GET /users/{user_id}/profile` | exports the real default profile as `{"user_id", "tenant_id", "click_count", "profile_version", "profile_vector"}` (`list[float] \| None`, 1024-dim vector without distortion); `404` for unknown or cross-tenant users |
 
-Personalization data is scoped by user IDs supplied by the caller. The delete endpoint is idempotent from the caller's perspective.
+No user profile vectors are stored in Redis (`EmbeddingCache` keys are content/query-hash based and contain no `user_id`), so GDPR deletion leaves no profile vectors in caches.
 
 ### 6.7 50 demo scenarios with Python examples
 
@@ -1829,7 +1831,7 @@ tests/                    unit, integration, e2e, contract, chaos
 The following points are important when planning a production integration:
 
 - **Personalization profile updates are partially scaffolded.** The click endpoint logs events and schedules profile updates, and personalized scoring is wired into search. However, `PersonalizationService.update_on_click` currently uses placeholder document vectors in the absence of full document-embedding integration. Validate or complete that path before relying on learned profiles in production.
-- **GDPR profile export is a placeholder.** `GET /users/{user_id}/profile` returns a fixed response structure rather than reading the user's populated profile. The reset path used by delete is implemented, but storage-side audit/export semantics should be reviewed for your compliance requirements.
+- **GDPR profile export and deletion are tenant-authenticated (PS-06).** `GET /users/{user_id}/profile` reads the real default profile from PostgreSQL; `DELETE /users/{user_id}` resets the default and all contextual profiles while keeping the `users` row for audit. Tenant keys are strictly scoped to their own tenant (`404` otherwise); admin keys are trusted operators and can act across tenants.
 - **Some settings are reserved or not yet wired into every runtime path.** Examples include `SEARCH_K_FINAL`, `SEARCH_DEFAULT_FUSION`, `SEARCH_WEIGHTED_ALPHA`, `EMBEDDING_HF_MODEL_V2`, incremental-facets cache keys, and several migration knobs. The current normative behavior is in the routes/services; [`ENV.md`](./ENV.md) marks settings that are configuration surface or used by specific workflows rather than every request.
 - **Reranker model provisioning is external to the application.** The cross-encoder is not bundled; first use may trigger a model download into the Hugging Face cache (`HF_HOME`). Use mock mode for CI or pre-provision the cache for production.
 - **Redis stream publication is best effort.** The reconciler/outbox is the durability mechanism; do not build integrations that assume the Redis stream itself is a durable task queue.

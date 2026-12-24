@@ -317,6 +317,7 @@ class PersonalizationService:
         await reset_profile(self._session, user_id, tenant_id=tenant_id)
         # Delete all context profiles for GDPR compliance
         await delete_for_user(self._session, user_id)
+        metrics.gdpr_deletes_total.inc()
         logger.info(
             "User profile GDPR reset (including context profiles)",
             extra={"user_id": str(user_id), "tenant_id": str(tenant_id)},
