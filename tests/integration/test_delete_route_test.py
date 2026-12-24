@@ -85,7 +85,8 @@ async def test_delete_nonexistent_returns_404(wired_app) -> None:
     _, client = wired_app
     resp = await client.delete(f"/index/{uuid.uuid4()}")
     assert resp.status_code == 404
-    assert resp.json() == {"detail": "Document not found"}
+    assert resp.json()["detail"] == "Document not found"
+    assert resp.json()["request_id"] == resp.headers["x-request-id"]
 
 
 @pytest.mark.slow
@@ -120,9 +121,12 @@ async def test_delete_succeeds_when_redis_unavailable(wired_app, engine) -> None
     wrapper, client = wired_app
 
     class BrokenRedis:
-        """Mimics a dead Redis: XADD raises, but the delete path must survive."""
+        """Mimics a dead Redis: all commands raise, but the delete path must survive."""
 
         async def xadd(self, *args: object, **kwargs: object) -> object:
+            raise ConnectionError("redis is down")
+
+        async def eval(self, *args: object, **kwargs: object) -> object:
             raise ConnectionError("redis is down")
 
     wrapper.dependency_overrides[get_redis_client] = BrokenRedis

@@ -137,9 +137,12 @@ async def test_index_succeeds_when_redis_unavailable(wired_app, engine) -> None:
     wrapper, client = wired_app
 
     class BrokenRedis:
-        """Mimics a dead Redis: XADD raises, but the write path must survive."""
+        """Mimics a dead Redis: all commands raise, but the write path must survive."""
 
         async def xadd(self, *args: object, **kwargs: object) -> object:
+            raise ConnectionError("redis is down")
+
+        async def eval(self, *args: object, **kwargs: object) -> object:
             raise ConnectionError("redis is down")
 
     wrapper.dependency_overrides[get_redis_client] = BrokenRedis
