@@ -49,9 +49,16 @@ jobs:
       - run: uv run mypy app/
 
   unit:
-    name: Unit tests
+    name: Unit tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      # Override .python-version (3.12) so uv uses the matrix interpreter.
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -60,13 +67,13 @@ jobs:
           cache-dependency-glob: "uv.lock"
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - run: uv sync --frozen
-      - run: uv run pytest tests/unit/ tests/test_smoke.py -m "not slow" -v --junitxml=reports/unit.xml
+      - run: uv run pytest tests/unit/ tests/test_smoke.py -m "not slow" -v --junitxml=reports/unit-${{ matrix.python-version }}.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: unit-reports
+          name: unit-reports-py${{ matrix.python-version }}
           path: reports/
           retention-days: 14
 
@@ -89,5 +96,64 @@ jobs:
         if: always()
         with:
           name: contract-reports
+          path: reports/
+          retention-days: 14
+
+  integration:
+    name: Integration tests (fast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RERANKER_MOCK_MODE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      # The global addopts is `-m 'not slow'`; clear it explicitly and select
+      # the fast subset (full integration runs nightly, PS-10).
+      - run: uv run pytest tests/integration/ -o addopts="" -m "not slow" -v --junitxml=reports/integration.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-reports
+          path: reports/
+          retention-days: 14
+
+  coverage:
+    name: Coverage gate (unit + contract + integration fast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RERANKER_MOCK_MODE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      # Defer the fail_under gate (pyproject.toml) to the combined final report;
+      # unit + contract alone must not fail when integration adds extra coverage.
+      - name: Unit + contract coverage
+        run: uv run pytest tests/unit/ tests/test_smoke.py tests/contract/ -m "not slow" --cov=app --cov-report= --cov-fail-under=0 --junitxml=reports/coverage-unit-contract.xml
+      - name: Integration fast coverage
+        run: uv run pytest tests/integration/ -o addopts="" -m "not slow" --cov=app --cov-append --cov-report= --cov-fail-under=0 --junitxml=reports/coverage-integration.xml
+      - name: Coverage report (fail_under in pyproject.toml)
+        run: |
+          uv run coverage report --show-missing
+          uv run coverage xml -o reports/coverage.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-reports
           path: reports/
           retention-days: 14

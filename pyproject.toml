@@ -48,6 +48,7 @@ dev = [
     "httpx>=0.27.0",
     "testcontainers[postgres,redis]>=4.0.0",
     "fakeredis>=2.23.0",
+    "pytest-cov>=6.0.0",
 ]
 
 [build-system]
@@ -117,3 +118,10 @@ addopts = "-m 'not slow'"
 
 [tool.coverage.run]
 source = ["app"]
+
+[tool.coverage.report]
+# Ratchet measured on a green tree: 72.662% for unit + contract + smoke
+# (`pytest tests/unit/ tests/test_smoke.py tests/contract/ -m "not slow" --cov=app`).
+# PR CI additionally combines fast integration coverage, so the real gate is >= this floor.
+fail_under = 72.6
+show_missing = true
