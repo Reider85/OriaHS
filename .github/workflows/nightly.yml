@@ -1,0 +1,274 @@
+name: Nightly CI
+
+# Single source of truth for scheduled checks (PS-10).
+# Daily 02:00 UTC: unit, full integration, e2e, nightly eval, compose smoke.
+# Weekly Sunday 06:00 UTC: chaos against a disposable non-prod stack.
+# workflow_dispatch runs all jobs regardless of schedule.
+on:
+  schedule:
+    - cron: '0 2 * * *'
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Non-prod by design: chaos guard refuses prod; no secrets or .env printing.
+  ENVIRONMENT: staging
+  CHAOS_ENVIRONMENT: staging
+  RERANKER_MOCK_MODE: "true"
+
+jobs:
+  unit:
+    name: Unit tests
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run pytest tests/unit/ tests/test_smoke.py -m "not slow" -v --junitxml=reports/unit.xml
+      - name: Verify unit suite actually ran
+        run: uv run python scripts/ci_junit_gate.py reports/unit.xml --label unit --min-passed 1
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See logs and the \`nightly-unit-reports\` artifact." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-unit-reports
+          path: reports/
+          retention-days: 30
+
+  integration:
+    name: Full integration (incl. slow)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      # Clear global `addopts = "-m 'not slow'"` so slow integration tests run too.
+      - run: uv run pytest tests/integration/ -o addopts="" -v --junitxml=reports/integration-full.xml
+      - name: Verify full integration suite actually ran
+        run: uv run python scripts/ci_junit_gate.py reports/integration-full.xml --label "integration (full)" --min-passed 1
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See logs and the \`nightly-integration-reports\` artifact." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-integration-reports
+          path: reports/
+          retention-days: 30
+
+  e2e:
+    name: E2E DoD suite
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-${{ runner.os }}-bge-m3-v1
+      - run: uv sync --frozen
+      - name: Validate compose config
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Start non-prod stack
+        run: bash scripts/infra_up.sh --seed-eval --timeout 240
+      # Clear global addopts and run the entire e2e suite (e2e + slow markers included).
+      - name: Run e2e tests
+        run: uv run pytest tests/e2e/ -o addopts="" -v --junitxml=reports/e2e.xml
+      - name: Verify e2e suite actually ran
+        run: uv run python scripts/ci_junit_gate.py reports/e2e.xml --label e2e --min-passed 1
+      - name: Collect stack logs
+        if: always()
+        run: |
+          mkdir -p reports
+          docker compose logs --no-color --tail=300 > reports/docker-logs.txt
+      - name: Stop stack and drop volumes
+        if: always()
+        run: bash scripts/infra_down.sh -v --skip-migrations
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See logs and the \`nightly-e2e-reports\` artifact (junit + docker logs); stack was stopped." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-e2e-reports
+          path: reports/
+          retention-days: 30
+
+  nightly-eval:
+    name: Nightly offline eval
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-${{ runner.os }}-bge-m3-v1
+      - run: uv sync --frozen
+      - name: Validate compose config
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Start non-prod stack and seed eval corpus
+        run: bash scripts/infra_up.sh --seed-eval --timeout 240
+      # Exits 1 on regression when EVAL_BLOCK_RELEASE is true; teardown always runs.
+      - name: Run nightly eval
+        run: |
+          mkdir -p reports
+          bash scripts/run_nightly_eval.sh 2>&1 | tee reports/nightly-eval.log
+      - name: Collect stack logs
+        if: always()
+        run: |
+          mkdir -p reports
+          docker compose logs --no-color --tail=300 > reports/docker-logs.txt
+      - name: Stop stack and drop volumes
+        if: always()
+        run: bash scripts/infra_down.sh -v --skip-migrations
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See \`reports/nightly-eval.log\` in \`nightly-eval-reports\`; stack was stopped." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-eval-reports
+          path: reports/
+          retention-days: 30
+
+  chaos:
+    name: Weekly chaos (non-prod only)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CHAOS_API_BASE_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-${{ runner.os }}-bge-m3-v1
+      - run: uv sync --frozen
+      - name: Validate compose config
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Start non-prod stack
+        run: bash scripts/infra_up.sh --timeout 240
+      # Runner enforces non-prod guard, runs `pytest tests/chaos -o addopts="" -m chaos`,
+      # checks postconditions and exits non-zero when any scenario is skipped.
+      - name: Run weekly chaos scenarios
+        run: uv run python scripts/run_chaos_weekly.py --output-dir reports/chaos
+      - name: Verify chaos suite actually ran
+        run: uv run python scripts/ci_junit_gate.py reports/chaos/junit_*.xml --label chaos --min-passed 1
+      - name: Collect stack logs
+        if: always()
+        run: |
+          mkdir -p reports
+          docker compose logs --no-color --tail=300 > reports/docker-logs.txt
+      - name: Stop stack and drop volumes
+        if: always()
+        run: bash scripts/infra_down.sh -v --skip-migrations
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See \`reports/chaos/\` in \`nightly-chaos-reports\` (non-prod only); stack was stopped." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-chaos-reports
+          path: reports/
+          retention-days: 30
+
+  compose-smoke:
+    name: Compose stack smoke
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose config
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Start infrastructure
+        run: bash scripts/infra_up.sh --no-app --skip-migrations --skip-init-qdrant --skip-extensions --timeout 180
+      - name: Show running services
+        run: docker compose ps
+      - name: Collect stack logs
+        if: always()
+        run: |
+          mkdir -p reports
+          docker compose logs --no-color --tail=300 > reports/docker-logs.txt
+      - name: Stop infrastructure and drop volumes
+        if: always()
+        run: bash scripts/infra_down.sh -v --skip-migrations
+      - name: Failure summary
+        if: failure()
+        run: |
+          echo "### ❌ \`$GITHUB_JOB\` failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "See logs and the \`nightly-smoke-reports\` artifact; stack was stopped." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-smoke-reports
+          path: reports/
+          retention-days: 30
