@@ -1,0 +1,22 @@
+# PS-11: extend gitleaks defaults; allow only committed dev placeholders and
+# synthetic test fixtures (exact literals, not whole-file suppressions).
+title = "OriaHS gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented dev-only defaults and synthetic test/doc fixtures, not credentials."
+paths = [
+  '''^\.env\.example$''',
+]
+stopwords = [
+  "a-strong-test-key-0123456789abcdef",
+  "explicit-env-pii-key-0123456789abcdef",
+  "prefixed-env-pii-key-0123456789abcdef",
+  "strong-secret-key-0123456789abcdef",
+  "strong-auth-key-0123456789abcdef",
+  "oriahs_test-key-123456",
+  "oriahs_valid-key-123456",
+  "9f5e2a1c-3d7c-4f3e-9f4d-4a6f1b6c8e10",
+]

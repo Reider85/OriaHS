@@ -443,7 +443,7 @@ When changing the architecture or adding a component — update the correspondin
 - 💬 **Discussion issue** — open an issue with `[DISCUSSION]` for architectural questions.
 - 🐛 **Bug issue** — for bugs.
 - ✨ **Feature issue** — for feature proposals (after checking `BACKLOG.md`).
-- 📧 **Direct** — for security questions (do not open a public issue for a security bug).
+- 🔒 **Security** — for vulnerability reports, follow [`SECURITY.md`](./SECURITY.md) (private disclosure, do not open a public issue for a security bug).
 
 ---
 
