@@ -24,7 +24,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ## [Unreleased]
 
 ### Added
-- _(no unreleased changes yet)_
+- PyPI distribution facade `oriahs` (`PS-13`): stable public API re-exports,
+  `py.typed` (PEP 561), `oriahs` / `oriahs-api` / `oriahs-eval` /
+  `oriahs-migrate` / `oriahs-init-qdrant` / `oriahs-manage-api-keys` console
+  scripts, and `docs/public_api.md`. The internal `app` package is preserved.
+- Optional dependency extras (`embedding`, `rerank`, `eval`, `langid`, `all`):
+  base installs no longer pull `torch`, `FlagEmbedding`, `sentence-transformers`,
+  `pyarrow`, `boto3`, `scikit-learn`, `fasttext-wheel` or `cyrtranslit`.
+- Tag-based PyPI Trusted Publishing workflow and PR wheel-build/smoke gate.
+
+### Changed
+- Moved `pytest-mock` out of runtime dependencies into the `dev` group.
+- Heavy ML imports are now lazy so a base install can import the facade.
 
 ## [0.1.0] - 2026-12-27
 

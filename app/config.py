@@ -580,6 +580,7 @@ class AppConfig(BaseSettings):
     debug: bool = False
     api_docs_enabled: bool = True
     log_level: str = "INFO"
+    api_host: str = "127.0.0.1"
     api_port: int = 8000
 
     postgres: Annotated[PostgresConfig, Field(default_factory=PostgresConfig)]

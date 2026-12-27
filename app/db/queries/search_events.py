@@ -10,10 +10,6 @@ import re
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-import boto3
-import pyarrow as pa
-import pyarrow.parquet as pq
-from pyarrow import Table
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -312,6 +308,12 @@ class SearchEventQueries(BaseQueries):
             S3 key (e.g., "search-events/20241220.parquet")
         """
         _validate_partition_name(partition_name)
+
+        # PS-13: S3/Parquet stack belongs to the optional `eval` extra.
+        import boto3
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        from pyarrow import Table
 
         # Query all data from the partition
         result = await session.execute(text(f"SELECT * FROM {partition_name}"))

@@ -5,13 +5,14 @@ async inference, and FastAPI DI integration. Latency target: ~5ms/pair on GPU,
 ~250ms for 50 pairs, p99 ≤ 350ms.
 """
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import time
+from typing import TYPE_CHECKING
 
 import numpy as np
-import torch
-from FlagEmbedding import FlagReranker
 
 from app.config import RerankerConfig
 from app.observability import metrics
@@ -21,6 +22,9 @@ from app.reranker.schemas import RerankCandidate, RerankResult
 
 logger = logging.getLogger(__name__)
 tracer = get_tracer("reranker.service")
+
+if TYPE_CHECKING:
+    from FlagEmbedding import FlagReranker
 
 
 class RerankerService:
@@ -153,6 +157,11 @@ class RerankerService:
                 return  # another beat us to it
 
             try:
+                # PS-13: heavy ML imports are deferred so the base distribution
+                # (without the `embedding`/`rerank` extras) can import the app.
+                import torch
+                from FlagEmbedding import FlagReranker
+
                 start_time = time.time()
                 # Detect GPU availability
                 if self._config.device == "auto":

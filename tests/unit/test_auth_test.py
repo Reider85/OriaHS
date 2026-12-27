@@ -273,7 +273,7 @@ class TestManageApiKeysCLI:
     async def test_create_prints_key_once_and_stores_only_hash(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        import scripts.manage_api_keys as cli
+        import app.cli.manage_api_keys as cli
 
         class _FakeSession:
             def __init__(self) -> None:
@@ -329,7 +329,7 @@ class TestManageApiKeysCLI:
     async def test_list_never_prints_key_or_digest(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        import scripts.manage_api_keys as cli
+        import app.cli.manage_api_keys as cli
 
         raw, prefix, digest = api_keys.generate_api_key(pepper=_PASSWORD)
         record = api_keys.ApiKey(
@@ -364,7 +364,7 @@ class TestManageApiKeysCLI:
     async def test_create_rejects_admin_with_tenant_id(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        import scripts.manage_api_keys as cli
+        import app.cli.manage_api_keys as cli
 
         monkeypatch.setattr(
             "sys.argv",

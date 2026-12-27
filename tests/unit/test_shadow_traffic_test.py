@@ -413,7 +413,7 @@ class TestShadowLogging:
         self.feature_flags = FeatureFlags()
         self.service = ShadowTrafficService(self.config, self.feature_flags)
 
-    @patch("app.services.shadow_traffic.SearchEventQueries")
+    @patch("app.db.queries.search_events.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
     async def test_log_shadow_success(
@@ -497,7 +497,7 @@ class TestShadowLogging:
         assert treatment_call[1]["variant"] == "treatment"
         assert treatment_call[1]["experiment_id"] == "shadow-exp"
 
-    @patch("app.services.shadow_traffic.SearchEventQueries")
+    @patch("app.db.queries.search_events.SearchEventQueries")
     @patch("app.db.session.async_session_factory")
     @patch("app.config.get_settings")
     async def test_log_shadow_multi_strategy(
@@ -601,7 +601,7 @@ class TestShadowIntegration:
         self.feature_flags = FeatureFlags()
         self.feature_flags.shadow_traffic_enabled = True
 
-    @patch("app.services.shadow_traffic.SearchEventQueries")
+    @patch("app.db.queries.search_events.SearchEventQueries")
     @patch("app.services.shadow_traffic.ShadowTrafficService.run_shadow")
     async def test_orchestrator_shadow_integration(self, mock_run_shadow, mock_log_shadow):
         """Test orchestrator integration with shadow traffic."""

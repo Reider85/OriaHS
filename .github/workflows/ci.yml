@@ -29,8 +29,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --frozen
-      - run: uv run ruff check app/ tests/ scripts/
-      - run: uv run ruff format --check app/ tests/ scripts/
+      - run: uv run ruff check app/ oriahs/ tests/ scripts/
+      - run: uv run ruff format --check app/ oriahs/ tests/ scripts/
 
   typecheck:
     name: Mypy
@@ -46,7 +46,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --frozen
-      - run: uv run mypy app/
+      - run: uv run mypy app/ oriahs/
 
   unit:
     name: Unit tests (py${{ matrix.python-version }})
@@ -98,6 +98,40 @@ jobs:
           name: contract-reports
           path: reports/
           retention-days: 14
+
+  build-wheel:
+    name: Build wheel & facade smoke (PR gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv build
+      - run: uvx twine check dist/*
+      - name: Clean-venv wheel smoke
+        run: |
+          python -m venv /tmp/oriahs-smoke-venv
+          /tmp/oriahs-smoke-venv/bin/python -m pip install --no-cache-dir dist/*.whl
+          /tmp/oriahs-smoke-venv/bin/python -c "
+          import sys, oriahs
+          assert 'torch' not in sys.modules, 'base wheel must not pull torch'
+          assert oriahs.__version__
+          "
+          /tmp/oriahs-smoke-venv/bin/oriahs-api --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-api version
+          /tmp/oriahs-smoke-venv/bin/oriahs-eval --help
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dist-build
+          path: dist/
+          retention-days: 7
 
   integration:
     name: Integration tests (fast)

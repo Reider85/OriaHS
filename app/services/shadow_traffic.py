@@ -16,7 +16,6 @@ from typing import Any
 
 from app.api.schemas import SearchRequest, SearchResponse
 from app.config import FeatureFlags, ShadowTrafficConfig
-from app.db.queries.search_events import SearchEventQueries
 from app.observability import metrics
 
 
@@ -238,6 +237,7 @@ class ShadowTrafficService:
             experiment_id: Experiment ID for logging
         """
         from app.config import get_settings
+        from app.db.queries.search_events import SearchEventQueries  # PS-13: eval extra
         from app.db.session import async_session_factory
 
         settings = get_settings()

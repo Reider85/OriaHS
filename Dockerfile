@@ -8,13 +8,13 @@
 # в editable-режиме, и .pth-ссылка должна указывать на реальный каталог.
 
 ARG PYTHON_VERSION=3.12
-# Версия uv обязана совпадать с хостовой: uv.lock помечен `revision = 3`,
+# Версия uv обязана поддерживать revision из uv.lock (сейчас revision = 5):
 # старые uv его не читают и падают на --frozen.
 
 # ---------- builder: зависимости ----------
 FROM python:${PYTHON_VERSION}-slim AS builder
 
-ARG UV_VERSION=0.12.19
+ARG UV_VERSION=0.14.0
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -29,17 +29,18 @@ WORKDIR /app
 # не меняются pyproject.toml / uv.lock.
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --extra all --no-install-project
 
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+COPY oriahs ./oriahs
 COPY scripts ./scripts
 COPY eval ./eval
 COPY qdrant_collections.yaml ./
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev
+    uv sync --frozen --no-dev --extra all
 
 # ---------- runtime: только venv + исходники ----------
 FROM python:${PYTHON_VERSION}-slim AS runtime

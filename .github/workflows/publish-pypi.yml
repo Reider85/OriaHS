@@ -1,0 +1,93 @@
+name: Publish to PyPI (tag)
+
+# PS-13: the `oriahs` distribution is published only from trusted vX.Y.Z tags
+# or a manual `workflow_dispatch` run. No long-lived PyPI tokens are stored;
+# authentication uses PyPI OIDC Trusted Publishing (environment `pypi`).
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-pypi-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & wheel smoke (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify tag matches single source of version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python scripts/check_release_version.py --tag "${GITHUB_REF_NAME}"
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Validate distribution metadata
+        run: uvx twine check dist/*
+
+      - name: Smoke-install wheel in a clean venv
+        run: |
+          python -m venv /tmp/oriahs-smoke-venv
+          /tmp/oriahs-smoke-venv/bin/python -m pip install --no-cache-dir dist/*.whl
+          /tmp/oriahs-smoke-venv/bin/python -c "
+          import sys, oriahs
+          assert 'torch' not in sys.modules, 'base wheel must not pull torch'
+          assert 'sentence_transformers' not in sys.modules
+          assert oriahs.__version__
+          print('wheel smoke OK:', oriahs.__version__)
+          "
+          /tmp/oriahs-smoke-venv/bin/oriahs --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-api --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-api version
+          /tmp/oriahs-smoke-venv/bin/oriahs-eval --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-migrate --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-init-qdrant --help
+          /tmp/oriahs-smoke-venv/bin/oriahs-manage-api-keys --help
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
+        with:
+          name: pypi-dist
+          path: dist/
+          retention-days: 7
+
+  publish:
+    name: Publish to PyPI (Trusted Publishing)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/p/oriahs
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pypi-dist
+          path: dist/
+
+      - name: Publish distributions
+        uses: pypa/gh-action-pypi-publish@release/v1
