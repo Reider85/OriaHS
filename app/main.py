@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app import __version__
 from app.api.errors import register_error_handlers
 from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.security import SecurityMiddleware
@@ -58,7 +59,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
+        version=__version__,
         debug=settings.debug,
         docs_url=docs_url,
         redoc_url=redoc_url,

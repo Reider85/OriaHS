@@ -41,4 +41,8 @@ template: |
 
   $CHANGES
 
+  > Черновик формируется автоматически и **не публикуется** при пушах в `main`.
+  > Релиз публикуется только по тегу `vX.Y.Z` (см. [`CHANGELOG.md`](https://github.com/Reider85/OriaHS/blob/main/CHANGELOG.md)
+  > и `.github/workflows/release.yml`).
+
   **Полный diff**: https://github.com/Reider85/OriaHS/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION

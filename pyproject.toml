@@ -1,10 +1,40 @@
 [project]
 name = "oriahs"
-version = "0.1.0"
-description = "Hybrid search (PostgreSQL + Qdrant) MVP backend"
+dynamic = ["version"]
+description = "Hybrid search backend: PostgreSQL lexical + Qdrant vector channels, transactional outbox, reranking and observability"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "OriaHS Contributors" }]
+maintainers = [{ name = "Vasiliy Zhila (Reider85)", url = "https://github.com/Reider85" }]
+keywords = [
+    "hybrid-search",
+    "vector-search",
+    "lexical-search",
+    "semantic-search",
+    "postgresql",
+    "qdrant",
+    "redis",
+    "fastapi",
+    "reranker",
+    "embeddings",
+    "rag",
+    "opentelemetry",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Typing :: Typed",
+]
+
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
@@ -40,6 +70,12 @@ dependencies = [
     "pytest-mock>=3.17.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Reider85/OriaHS#readme"
+Repository = "https://github.com/Reider85/OriaHS"
+Issues = "https://github.com/Reider85/OriaHS/issues"
+Changelog = "https://github.com/Reider85/OriaHS/blob/main/CHANGELOG.md"
+
 [dependency-groups]
 dev = [
     "ruff>=0.5.0",
@@ -53,8 +89,11 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "app/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

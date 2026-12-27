@@ -145,7 +145,7 @@ uv run alembic upgrade head          # apply
 
 - `uv.lock` is the lockfile — commit it when deps change.
 - `.python-version` targets 3.12; `pyproject.toml` requires `>=3.11`.
-- License mismatch: `LICENSE` file says Apache 2.0, `pyproject.toml` says MIT.
+- Single source of version: `__version__` in `app/__init__.py` (`pyproject.toml` uses hatch dynamic version); release tags must match it. License is Apache-2.0 across `LICENSE`, README and `pyproject.toml`.
 - `qdrant_collections.yaml` defines collection config declaratively — run `scripts/init_qdrant.py` to apply.
 - Feature flags (`vector_search_enabled`, `rerank_enabled`, etc.) can disable components at runtime without redeploy.
 - No CI workflows exist yet (`.github/workflows/` is empty).

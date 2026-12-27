@@ -17,6 +17,7 @@ Thank you for your interest in **OriaHS**! This document describes how to partic
 - [Testing and Definition of Done](#-testing-and-definition-of-done)
 - [Commit convention](#-commit-convention)
 - [Pull Request process](#-pull-request-process)
+- [Releases and versioning](#-releases-and-versioning)
 - [Adding new TRIZ-gates](#-adding-new-triz-gates)
 - [Documentation structure](#-documentation-structure)
 
@@ -396,6 +397,21 @@ Refs: `analitics/ROADMAP.md` §X.X, `analitics/ARCHITECT.md` §X.X.
 | `fix/...` | `fix/circuit-breaker-reopen` |
 | `docs/...` | `docs/update-readme` |
 | `chore/...` | `chore/update-deps` |
+
+---
+
+## 🚀 Releases and versioning
+
+OriaHS follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and
+[Keep a Changelog](./CHANGELOG.md):
+
+- `__version__` in `app/__init__.py` is the single source of truth; `pyproject.toml`
+  derives the package version from it via hatchling dynamic versioning.
+- Add a `[Unreleased]` entry under the matching category in [`CHANGELOG.md`](./CHANGELOG.md)
+  for every user-facing change in a PR.
+- Releases are created only by pushing a `vX.Y.Z` tag from `main`. The workflow checks
+  that the tag equals `v{__version__}` before creating a stable GitHub Release;
+  ordinary pushes and PRs never publish a release.
 
 ---
 
