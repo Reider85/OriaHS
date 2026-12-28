@@ -116,7 +116,9 @@ def test_release_workflow_is_tag_only() -> None:
 
     steps = workflow["jobs"]["release"]["steps"]
     assert any("check_release_version.py" in str(step.get("run", "")) for step in steps)
-    assert workflow["permissions"] == {"contents": "write"}
+    # PS-14: least privilege by default; only the release job gets write.
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["jobs"]["release"]["permissions"] == {"contents": "write"}
 
     drafter = yaml.safe_load(
         (ROOT / ".github" / "workflows" / "release-drafter.yml").read_text(encoding="utf-8")

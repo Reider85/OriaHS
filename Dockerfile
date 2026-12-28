@@ -52,6 +52,15 @@ RUN apt-get update \
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin app
 
+# PS-14: base OCI metadata for local builds; publish-ghcr.yml overrides
+# version/revision/created/source via docker/metadata-action labels.
+ARG ORIAHS_VERSION=dev
+LABEL org.opencontainers.image.title="OriaHS" \
+      org.opencontainers.image.description="Dual-channel hybrid search backend (PostgreSQL lexical + Qdrant vector)" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/Reider85/OriaHS" \
+      org.opencontainers.image.version="${ORIAHS_VERSION}"
+
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

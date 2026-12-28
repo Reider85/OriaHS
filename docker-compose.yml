@@ -8,7 +8,10 @@ x-app-base: &app-base
     context: .
     dockerfile: Dockerfile
   image: ${APP_IMAGE:-oriahs:dev}
-  pull_policy: build
+  # build (default): локальная сборка без GHCR-логина. Для запуска готового
+  # образа из GHCR задать APP_IMAGE=ghcr.io/<owner>/oriahs:<tag> и
+  # APP_PULL_POLICY=always (PS-14).
+  pull_policy: ${APP_PULL_POLICY:-build}
   restart: unless-stopped
   env_file:
     - path: .env

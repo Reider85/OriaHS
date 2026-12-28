@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   base installs no longer pull `torch`, `FlagEmbedding`, `sentence-transformers`,
   `pyarrow`, `boto3`, `scikit-learn`, `fasttext-wheel` or `cyrtranslit`.
 - Tag-based PyPI Trusted Publishing workflow and PR wheel-build/smoke gate.
+- GHCR container publishing (`PS-14`): multi-arch (`linux/amd64`, `linux/arm64`)
+  image `ghcr.io/reider85/oriahs` with semver/`sha-`/`edge`/`latest` tags, OCI
+  labels, SBOM + build provenance attestations, keyless cosign signature, and a
+  PR build check without push.
+- Stable GitHub Releases now attach wheel, sdist, `SHA256SUMS` and CycloneDX
+  `sbom.cdx.json`, with release notes extracted from `CHANGELOG.md`; compose
+  accepts `APP_IMAGE`/`APP_PULL_POLICY` overrides for running from GHCR.
 
 ### Changed
 - Moved `pytest-mock` out of runtime dependencies into the `dev` group.

@@ -1,0 +1,150 @@
+name: Publish to GHCR (PS-14)
+
+# In this architecture "GitHub package" = container image in GHCR + assets on
+# GitHub Releases. Python distributions go to PyPI via publish-pypi.yml.
+# Publishing is allowed only from vX.Y.Z tags or main; PRs build without push.
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "README.md"
+      - "app/**"
+      - "oriahs/**"
+      - "scripts/**"
+      - "eval/**"
+      - "qdrant_collections.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-ghcr-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  pr-build:
+    name: PR image build (no push)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image without pushing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          # PR smoke stays on amd64; release builds both amd64 and arm64.
+          platforms: linux/amd64
+          cache-from: type=gha,scope=oriahs
+          build-args: |
+            ORIAHS_VERSION=pr-${{ github.event.pull_request.number }}
+
+  publish:
+    name: Build, attest and push image
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # GHCR/Docker require lowercase repository names; GitHub owner may be mixed case.
+      - name: Normalize GHCR image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "IMAGE_NAME=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/oriahs" >> "$GITHUB_ENV"
+
+      - name: Verify tag matches single source of version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 scripts/check_release_version.py --tag "${GITHUB_REF_NAME}"
+
+      - name: Verify tag points to main
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch origin main --depth=1
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "Release tags must point to a commit reachable from main" >&2
+            exit 1
+          fi
+
+      # QEMU emulates arm64 on the amd64 GitHub-hosted runner; build cache
+      # (type=gha) keeps repeated builds within the 120-minute job timeout.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha
+            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+          labels: |
+            org.opencontainers.image.title=OriaHS
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Build and push (amd64 + arm64, SBOM + provenance)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            ORIAHS_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=oriahs
+          cache-to: type=gha,mode=max,scope=oriahs
+          provenance: mode=max
+          sbom: true
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign multi-arch image index (keyless OIDC)
+        run: |
+          cosign sign --yes "${REGISTRY}/${IMAGE_NAME}@${{ steps.build.outputs.digest }}"
+
+      - name: Summary
+        run: |
+          {
+            echo "### GHCR image published"
+            echo "Tags: \`${{ steps.meta.outputs.tags }}\`"
+            echo "Digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "Verify: \`gh attestation verify oci://${REGISTRY}/${IMAGE_NAME}:${{ steps.meta.outputs.version }} --repo ${{ github.repository }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

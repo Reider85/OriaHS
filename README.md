@@ -16,7 +16,7 @@
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-distributed%20tracing-000000.svg?logo=opentelemetry&logoColor=white)](https://opentelemetry.io/)
 [![Status: Production-Ready](https://img.shields.io/badge/status-production--ready-brightgreen.svg)](#-development-phases)
 
-[Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [Phases](#-development-phases) · [API](#-api-contracts) · [Observability](#-observability) · [Testing](#-testing-and-quality) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md)
+[Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [GHCR](#5-run-from-ghcr-ps-14) · [Phases](#-development-phases) · [API](#-api-contracts) · [Observability](#-observability) · [Testing](#-testing-and-quality) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md)
 
 > **Full guide:** [analitics/README.md](./analitics/README.md)
 
@@ -251,6 +251,57 @@ Public API: `oriahs.*` is the stable, semver-governed contract
 `IndexRequest`, `IndexResponse`, `AuthContext`, `__version__`); `app.*` is internal.
 See [`docs/public_api.md`](./docs/public_api.md) for details and the full list of
 `oriahs-*` console scripts.
+
+### 5. Run from GHCR (PS-14)
+
+Container images are published to `ghcr.io/reider85/oriahs` on release tags and
+`main` (`linux/amd64` + `linux/arm64`). Images carry OCI labels, SLSA build
+provenance, a CycloneDX SBOM attestation and a keyless cosign signature.
+
+| Tag | Meaning |
+|---|---|
+| `0.1.0`, `0.1`, `0` | Stable semver release (`latest` is set **only** on stable tags) |
+| `sha-<short>` | Commit SHA of any published push (tag or `main`) |
+| `edge` | Latest push to `main` |
+| `latest` | Latest stable release tag |
+
+The image path is lowercase (`ghcr.io/reider85/oriahs`) because Docker
+rejects uppercase repository names, even though the GitHub owner is `Reider85`.
+
+The GHCR package may be private by default. Make it **Public** in
+GitHub → Packages → `oriahs` → *Package settings*, or authenticate first:
+
+```bash
+echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_USER" --password-stdin
+```
+
+Run the published image without building locally (`.env` with your own secrets is
+still required; copy `.env.example` and set the mandatory auth/PII secrets):
+
+```bash
+export APP_IMAGE=ghcr.io/reider85/oriahs:0.1.0
+export APP_PULL_POLICY=always
+docker compose --profile app up -d
+docker compose run --rm migrate
+docker compose run --rm init-qdrant
+```
+
+The default `APP_IMAGE=oriahs:dev` + `APP_PULL_POLICY=build` keeps local
+`docker compose` / `scripts/infra_up.*` working with **no** GHCR login.
+
+Verify the signed image and its attestations:
+
+```bash
+docker pull ghcr.io/reider85/oriahs:0.1.0
+gh attestation verify oci://ghcr.io/reider85/oriahs:0.1.0 --repo Reider85/OriaHS
+cosign verify ghcr.io/reider85/oriahs:0.1.0 \
+  --certificate-identity-regexp 'https://github.com/Reider85/OriaHS/\.github/workflows/publish-ghcr\.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Every stable GitHub Release also attaches `wheel`, `sdist`, `SHA256SUMS` and
+`sbom.cdx.json`; verify downloads with `sha256sum -c SHA256SUMS`.
+Python distributions are published to PyPI (see section 4), not to GitHub Packages.
 
 ---
 

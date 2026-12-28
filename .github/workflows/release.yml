@@ -2,32 +2,78 @@ name: Release (tag)
 
 # PS-12: stable releases are created only from trusted vX.Y.Z tags on main.
 # Ordinary pushes to main and pull requests never create a release.
-# PS-13 / PS-14 will attach wheel/sdist and GHCR image jobs to this tag trigger.
+# PS-14: attach wheel/sdist/SHA256SUMS/SBOM; PyPI publishing stays in
+# publish-pypi.yml and GHCR image publishing in publish-ghcr.yml.
 on:
   push:
     tags:
       - "v*.*.*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Verify tag and create stable release
+  dist:
+    name: Build release assets
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Verify tag matches single source of version
-        # stdlib-only script: no dependency sync or package install required
-        run: python scripts/check_release_version.py --tag "${GITHUB_REF_NAME}"
+        run: python3 scripts/check_release_version.py --tag "${GITHUB_REF_NAME}"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: dist/sbom.cdx.json
+          upload-artifact: "false"
+          upload-release-assets: "false"
+
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          retention-days: 7
+
+  release:
+    name: Verify tag and create stable release
+    needs: dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag matches single source of version
+        run: python3 scripts/check_release_version.py --tag "${GITHUB_REF_NAME}"
 
       - name: Verify tag points to main
         run: |
@@ -37,15 +83,26 @@ jobs:
             exit 1
           fi
 
+      - name: Extract release notes from CHANGELOG
+        run: python3 scripts/extract_release_notes.py --version "${GITHUB_REF_NAME}" --output release_notes.md
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           prerelease: false
-          generate_release_notes: true
-          body: |
-            Stable release `${{ github.ref_name }}`.
-            See [CHANGELOG.md](https://github.com/Reider85/OriaHS/blob/${{ github.ref_name }}/CHANGELOG.md) for details.
+          body_path: release_notes.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/sbom.cdx.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
