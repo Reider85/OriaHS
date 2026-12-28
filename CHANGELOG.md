@@ -53,10 +53,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - Heavy ML imports are now lazy so a base install can import the facade.
 
 ### Fixed
-- CI `Coverage gate` no longer fails on the environment-sensitive MMR performance
-  smoke test: `_greedy_select` precomputes pairwise cosine similarity and updates
-  the running maximum incrementally, while the test uses the median of repeated
-  runs with a coverage-aware budget.
+- CI `Coverage gate` no longer fails on unit tests: `RERANKER_MOCK_MODE=true` is
+  now scoped to the integration step only, `RerankerConfig` default tests clear
+  ambient `RERANKER_*` env vars, and A/B distribution tests use deterministic
+  UUIDs instead of random `uuid4()` samples. `_greedy_select` also precomputes
+  pairwise cosine similarity so the MMR performance smoke stays within budget
+  under coverage instrumentation.
 
 ## [0.1.0] - 2026-12-27
 

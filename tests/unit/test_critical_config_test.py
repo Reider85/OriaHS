@@ -4,6 +4,7 @@ Verifies that all new config sections load correctly from environment
 variables and have expected default values.
 """
 
+import os
 from unittest.mock import patch
 
 import pytest
@@ -22,8 +23,14 @@ from app.config import (
 class TestRerankerConfig:
     """Test reranker configuration loading."""
 
-    def test_default_values(self):
+    def test_default_values(self, monkeypatch: pytest.MonkeyPatch):
         """Test default config values."""
+        # CI integration steps export RERANKER_MOCK_MODE=true; defaults must be
+        # asserted in isolation from the ambient environment.
+        for key in list(os.environ):
+            if key.startswith("RERANKER_"):
+                monkeypatch.delenv(key)
+
         config = RerankerConfig()
 
         assert config.model_name == "BAAI/bge-reranker-v2-m3"

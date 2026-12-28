@@ -6,7 +6,7 @@ and variant assignment logic. No Docker required: sessions are AsyncMocks.
 
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -38,8 +38,9 @@ class TestABTestingService:
         service = ABTestingService(AsyncMock(), ABTestingConfig())
 
         variant_counts = {"A": 0, "B": 0}
-        for _ in range(1000):
-            variant = service.assign_variant(uuid4(), "test_exp", ["A", "B"])
+        # Deterministic UUIDs keep the statistical assertion reproducible in CI.
+        for i in range(1000):
+            variant = service.assign_variant(UUID(int=i), "test_exp", ["A", "B"])
             variant_counts[variant] += 1
 
         assert abs(variant_counts["A"] - 500) < 50
@@ -50,8 +51,8 @@ class TestABTestingService:
         service = ABTestingService(AsyncMock(), ABTestingConfig())
 
         variant_counts = {"A": 0, "B": 0}
-        for _ in range(1000):
-            variant = service.assign_variant(uuid4(), "test_exp", ["A", "B"], [0.7, 0.3])
+        for i in range(1000):
+            variant = service.assign_variant(UUID(int=i), "test_exp", ["A", "B"], [0.7, 0.3])
             variant_counts[variant] += 1
 
         assert abs(variant_counts["A"] - 700) < 50
@@ -62,9 +63,9 @@ class TestABTestingService:
         service = ABTestingService(AsyncMock(), ABTestingConfig())
 
         variant_counts = {"A": 0, "B": 0}
-        for _ in range(1000):
+        for i in range(1000):
             variant = service.assign_variant(
-                uuid4(), "dict_weights_exp", ["A", "B"], {"A": 0.8, "B": 0.2}
+                UUID(int=i), "dict_weights_exp", ["A", "B"], {"A": 0.8, "B": 0.2}
             )
             variant_counts[variant] += 1
 

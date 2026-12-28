@@ -163,8 +163,6 @@ jobs:
     name: Coverage gate (unit + contract + integration fast)
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      RERANKER_MOCK_MODE: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -180,6 +178,8 @@ jobs:
       - name: Unit + contract coverage
         run: uv run pytest tests/unit/ tests/test_smoke.py tests/contract/ -m "not slow" --cov=app --cov-report= --cov-fail-under=0 --junitxml=reports/coverage-unit-contract.xml
       - name: Integration fast coverage
+        env:
+          RERANKER_MOCK_MODE: "true"
         run: uv run pytest tests/integration/ -o addopts="" -m "not slow" --cov=app --cov-append --cov-report= --cov-fail-under=0 --junitxml=reports/coverage-integration.xml
       - name: Coverage report (fail_under in pyproject.toml)
         run: |
