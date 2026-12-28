@@ -31,7 +31,6 @@ from app.search.exceptions import QdrantTimeoutError, QdrantUnavailableError
 from app.search.filters import SearchFilters
 
 SNIPPET_LENGTH = 200
-SEARCH_TIMEOUT_SECONDS = 1.5  # 1.5 s hard budget on Qdrant round-trip
 
 
 class VectorHit(BaseModel):
@@ -182,6 +181,7 @@ async def vector_search(
             else:
                 overfetch_limit = k
 
+            search_timeout = settings.qdrant.search_timeout_seconds
             scored = await asyncio.wait_for(
                 qdrant_client.search(
                     collection_name=collection_name,
@@ -190,16 +190,16 @@ async def vector_search(
                     limit=overfetch_limit,
                     with_payload=True,
                 ),
-                timeout=SEARCH_TIMEOUT_SECONDS,
+                timeout=search_timeout,
             )
             break  # Success, exit retry loop
         except TimeoutError:
             last_error = QdrantTimeoutError(
-                f"Qdrant search exceeded {SEARCH_TIMEOUT_SECONDS * 1000:.0f} ms (retry {attempt + 1}/{max_retries + 1})"
+                f"Qdrant search exceeded {search_timeout * 1000:.0f} ms (retry {attempt + 1}/{max_retries + 1})"
             )
             if attempt < max_retries:
                 # Exponential backoff for retry
-                delay = SEARCH_TIMEOUT_SECONDS * (2**attempt)
+                delay = search_timeout * (2**attempt)
                 await asyncio.sleep(delay)
                 continue
             raise last_error from None

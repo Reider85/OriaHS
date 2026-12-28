@@ -585,6 +585,29 @@ Source: `app/observability/metrics.py`.
 - **`/metrics`**: опционально защищён `METRICS_TOKEN` (`Authorization: Bearer <token>` или `X-Metrics-Token`); в `prod` токен обязателен, Prometheus передаёт его через `${METRICS_TOKEN}`. Дополнительно рекомендуется ограничить доступ к `/metrics` на уровне сети (внутренняя сеть / firewall / ingress).
 - **Документация**: `/docs`, `/redoc`, `/openapi.json` отключаются флагом `API_DOCS_ENABLED=false`.
 
+### Production config checklist (PS-16)
+
+При `ENVIRONMENT=prod` `AppConfig` проходит fail-fast валидацию **при создании настроек** (до открытия соединений и загрузки ML-моделей). Ошибка перечисляет все проблемные поля по именам, **не печатая значения секретов**, и приложение не стартует.
+
+Обязательные отличия от `.env.example` (все значения — уникальные случайные секреты, не published-дефолты):
+
+| Поле | Требование в `prod` |
+|---|---|
+| `DEBUG` | `false` (SQL `echo` в prod отключён всегда) |
+| `POSTGRES_PASSWORD` | не пустой и не `postgres` / `admin` / `password` |
+| `REDIS_PASSWORD` | не пустой и не `redis` / `admin` / `password` (в compose Redis поднимается с `--requirepass`) |
+| `MIGRATION_SNAPSHOT_S3_ACCESS_KEY`, `MIGRATION_SNAPSHOT_S3_SECRET_KEY`, `SEARCH_EVENTS_S3_ACCESS_KEY`, `SEARCH_EVENTS_S3_SECRET_KEY` | не пустые и не `minioadmin` |
+| `AUTH_ENABLED`, `AUTH_ALLOW_ANONYMOUS_DEV`, `AUTH_KEY_PEPPER` | `true`, `false`, уникальный ключ ≥32 символов (PS-01) |
+| `SEARCH_EVENTS_HASH_QUERY_TEXT`, `PII_HASH_KEY` | `true`, уникальный ключ ≥32 символов (PS-03) |
+| `QDRANT_API_KEY` | обязателен при не-loopback `QDRANT_URL` (в т.ч. `http://qdrant:6333`) |
+| `CORS_ORIGINS`, `CORS_ALLOW_CREDENTIALS` | явный список без `"*"` (PS-02) |
+| `METRICS_TOKEN` | не пустой и не published-дефолт (PS-02) |
+| `GRAFANA_PASSWORD` | не пустой и не `admin` |
+
+Пул и таймауты задаются в `.env` через `POSTGRES_POOL_SIZE` (10), `POSTGRES_MAX_OVERFLOW` (20), `POSTGRES_POOL_TIMEOUT_SECONDS` (30), `POSTGRES_POOL_RECYCLE_SECONDS` (1800), `POSTGRES_POOL_PRE_PING` (true), `POSTGRES_CONNECT_TIMEOUT_SECONDS` (5), `POSTGRES_COMMAND_TIMEOUT_SECONDS` (30), `POSTGRES_STATEMENT_TIMEOUT_MS` (30000), `QDRANT_TIMEOUT_SECONDS` (10), `QDRANT_SEARCH_TIMEOUT_SECONDS` (1.5), `REDIS_SOCKET_TIMEOUT_SECONDS` (5), `REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS` (2), `REDIS_HEALTH_CHECK_INTERVAL_SECONDS` (30), `REDIS_RETRY_ON_TIMEOUT` (true). Они применяются в `app/db/session.py`, `app/db/redis_client.py`, `app/search/qdrant_client.py`.
+
+Однострайниковые инсталляторы (`install.py` / `install.sh` / `install.ps1`, PS-15) генерируют все секреты CSPRNG автоматически; для ручного деплоя задавайте их через env или mounted secrets, не коммитя `.env`.
+
 ### Grafana dashboards (8)
 
 - 4 MVP: throughput, latency, error rate, outbox lag.

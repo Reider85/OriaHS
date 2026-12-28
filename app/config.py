@@ -9,14 +9,18 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Annotated, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class PostgresConfig(BaseSettings):
-    """PostgreSQL connection settings (documents, search_outbox, ...)."""
+    """PostgreSQL connection and pool settings (documents, search_outbox, ...).
+
+    PS-16: pool sizes and timeouts are env-driven via ``POSTGRES_*`` and applied
+    in ``app/db/session.py::create_engine`` (asyncpg).
+    """
 
     model_config = SettingsConfigDict(env_prefix="POSTGRES_", env_file=".env", extra="ignore")
 
@@ -26,6 +30,15 @@ class PostgresConfig(BaseSettings):
     port: int = 5432
     db: str = "orlahs"
 
+    pool_size: int = Field(default=10, ge=1)
+    max_overflow: int = Field(default=20, ge=0)
+    pool_timeout_seconds: int = Field(default=30, gt=0)
+    pool_recycle_seconds: int = Field(default=1800, gt=0)
+    pool_pre_ping: bool = True
+    connect_timeout_seconds: int = Field(default=5, gt=0)
+    command_timeout_seconds: int = Field(default=30, gt=0)
+    statement_timeout_ms: int = Field(default=30000, gt=0)
+
     @property
     def dsn(self) -> str:
         """SQLAlchemy async DSN (only asyncpg)."""
@@ -33,7 +46,7 @@ class PostgresConfig(BaseSettings):
 
 
 class QdrantConfig(BaseSettings):
-    """Qdrant vector store settings."""
+    """Qdrant vector store settings (PS-16: client/search timeouts)."""
 
     model_config = SettingsConfigDict(env_prefix="QDRANT_", env_file=".env", extra="ignore")
 
@@ -42,20 +55,26 @@ class QdrantConfig(BaseSettings):
     api_key: str | None = None
     collection: str = "documents"
     replication_factor: int = 1
+    timeout_seconds: int = Field(default=10, gt=0)
+    search_timeout_seconds: float = Field(default=1.5, gt=0.0)
 
 
 class RedisConfig(BaseSettings):
-    """Redis settings (embedding cache + Streams queue)."""
+    """Redis settings (embedding cache + Streams queue, PS-16 socket limits)."""
 
     model_config = SettingsConfigDict(env_prefix="REDIS_", env_file=".env", extra="ignore")
 
     host: str = "localhost"
     port: int = 6379
     db: int = 0
-    pool_size: int = 10
+    pool_size: int = Field(default=10, ge=1)
     # PS-15: optional AUTH password for the Redis container installed by
     # install.{py,sh,ps1}; empty keeps the dev DSN unchanged.
     password: str = ""
+    socket_timeout_seconds: float = Field(default=5.0, gt=0.0)
+    socket_connect_timeout_seconds: float = Field(default=2.0, gt=0.0)
+    health_check_interval_seconds: int = Field(default=30, ge=0)
+    retry_on_timeout: bool = True
 
     @property
     def dsn(self) -> str:
@@ -572,6 +591,17 @@ class FeatureFlags(BaseSettings):
     mixed_language_enabled: bool = True
 
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+DEV_SECRET_DEFAULTS = frozenset(
+    {"postgres", "redis", "minioadmin", "admin", "grafana", "prometheus", "password"}
+)
+
+
+def _is_loopback_url(url: str) -> bool:
+    """Return True when ``url`` points to a loopback host (dev-only access)."""
+    return (urlsplit(url).hostname or "").lower() in LOOPBACK_HOSTS
+
+
 class AppConfig(BaseSettings):
     """Root settings bundle. Priority: OS env > .env."""
 
@@ -588,6 +618,8 @@ class AppConfig(BaseSettings):
     log_level: str = "INFO"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
+    # PS-16: Compose/Monitoring secret; dev default only, rejected in prod.
+    grafana_password: str = "admin"
 
     postgres: Annotated[PostgresConfig, Field(default_factory=PostgresConfig)]
     qdrant: Annotated[QdrantConfig, Field(default_factory=QdrantConfig)]
@@ -622,11 +654,80 @@ class AppConfig(BaseSettings):
     security: Annotated[SecurityConfig, Field(default_factory=SecurityConfig)]
     feature_flags: Annotated[FeatureFlags, Field(default_factory=FeatureFlags)]
 
+    def _prod_errors(self) -> list[str]:
+        """Collect every unsafe production setting as field names, never secret values.
+
+        PS-16: fail-fast validation is also wired as a ``model_validator`` so
+        ``AppConfig()`` rejects unsafe prod configuration before any DB/model
+        connection is attempted. This helper keeps ``validate_prod()`` usable
+        for runtime/mutated settings and lets existing sub-config checks stay.
+        """
+        errors: list[str] = []
+        if self.debug:
+            errors.append("DEBUG must be false in production")
+
+        if self.postgres.password.strip().lower() in {"", *DEV_SECRET_DEFAULTS}:
+            errors.append("POSTGRES_PASSWORD must be set to a non-default secret in production")
+        if self.redis.password.strip().lower() in {"", *DEV_SECRET_DEFAULTS}:
+            errors.append("REDIS_PASSWORD must be set to a non-default secret in production")
+
+        s3_secrets = (
+            ("MIGRATION_SNAPSHOT_S3_ACCESS_KEY", self.migration.snapshot_s3_access_key),
+            ("MIGRATION_SNAPSHOT_S3_SECRET_KEY", self.migration.snapshot_s3_secret_key),
+            ("SEARCH_EVENTS_S3_ACCESS_KEY", self.search_events.s3_access_key),
+            ("SEARCH_EVENTS_S3_SECRET_KEY", self.search_events.s3_secret_key),
+        )
+        for field, value in s3_secrets:
+            if value.strip().lower() in {"", "minioadmin"}:
+                errors.append(f"{field} must be set to a non-default secret in production")
+
+        if not self.auth.enabled:
+            errors.append("AUTH_ENABLED must be true in production")
+        if self.auth.allow_anonymous_dev:
+            errors.append("AUTH_ALLOW_ANONYMOUS_DEV must be false in production")
+        auth_pepper = self.auth.key_pepper
+        if not auth_pepper or auth_pepper == DEV_KEY_PEPPER or len(auth_pepper) < 32:
+            errors.append("AUTH_KEY_PEPPER must be explicitly set (>=32 chars) in production")
+
+        if not self.search_events.hash_query_text:
+            errors.append("SEARCH_EVENTS_HASH_QUERY_TEXT must be true in production")
+        pii_key = self.search_events.pii_hash_key.get_secret_value()
+        if not pii_key or pii_key == DEV_PII_HASH_KEY or len(pii_key) < 32:
+            errors.append("PII_HASH_KEY must be explicitly set (>=32 chars) in production")
+
+        if not _is_loopback_url(self.qdrant.url) and not (self.qdrant.api_key or "").strip():
+            errors.append("QDRANT_API_KEY must be set in production for a non-loopback QDRANT_URL")
+
+        if "*" in self.security.cors_origins:
+            errors.append("CORS_ORIGINS must not contain '*' in production")
+        if self.security.cors_allow_credentials and (
+            not self.security.cors_origins or "*" in self.security.cors_origins
+        ):
+            errors.append("CORS_ALLOW_CREDENTIALS requires an explicit CORS_ORIGINS list")
+        metrics_token = (self.security.metrics_token or "").strip().lower()
+        if not metrics_token or metrics_token in DEV_SECRET_DEFAULTS:
+            errors.append("METRICS_TOKEN must be set to a non-default secret in production")
+
+        grafana_password = self.grafana_password.strip().lower()
+        if not grafana_password or grafana_password in DEV_SECRET_DEFAULTS:
+            errors.append("GRAFANA_PASSWORD must be set to a non-default secret in production")
+
+        return errors
+
+    @model_validator(mode="after")
+    def _validate_production(self) -> AppConfig:
+        """Reject unsafe production configuration at construction (PS-16)."""
+        if self.environment == "prod" and (errors := self._prod_errors()):
+            raise ValueError("Unsafe production configuration: " + "; ".join(errors))
+        return self
+
     def validate_prod(self) -> None:
         """Reject unsafe production configuration at startup (PS-01, PS-02, PS-16)."""
         self.auth.validate_prod(environment=self.environment)
         self.security.validate_prod(environment=self.environment, debug=self.debug)
         self.search_events.validate_prod(environment=self.environment)
+        if self.environment == "prod" and (errors := self._prod_errors()):
+            raise RuntimeError("Unsafe production configuration: " + "; ".join(errors))
 
 
 @lru_cache

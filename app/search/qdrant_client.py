@@ -13,7 +13,10 @@ from app.config import settings
 
 
 def _client_kwargs() -> dict[str, Any]:
-    kwargs: dict[str, Any] = {"url": settings.qdrant.url}
+    kwargs: dict[str, Any] = {
+        "url": settings.qdrant.url,
+        "timeout": settings.qdrant.timeout_seconds,
+    }
     api_key = settings.qdrant.api_key
     if api_key:
         kwargs["api_key"] = api_key

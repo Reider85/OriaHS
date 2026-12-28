@@ -20,6 +20,10 @@ def get_redis_client() -> aioredis.Redis:
         config.dsn,
         max_connections=config.pool_size,
         decode_responses=False,
+        socket_timeout=config.socket_timeout_seconds,
+        socket_connect_timeout=config.socket_connect_timeout_seconds,
+        health_check_interval=config.health_check_interval_seconds,
+        retry_on_timeout=config.retry_on_timeout,
     )
     return aioredis.Redis(connection_pool=pool)
 

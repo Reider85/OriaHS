@@ -1,5 +1,12 @@
 name: oriahs
 
+# PS-16: compose по умолчанию стартует в DEV-режиме (ENVIRONMENT=dev) с
+# опубликованными дефолтами postgres/postgres, minioadmin, GRAFANA_PASSWORD=admin.
+# Для prod задайте ENVIRONMENT=prod и уникальные секреты через .env / mounted
+# secrets (POSTGRES_PASSWORD, REDIS_PASSWORD, QDRANT_API_KEY, AUTH_KEY_PEPPER,
+# PII_HASH_KEY, METRICS_TOKEN, GRAFANA_PASSWORD, S3-креды): приложение
+# fail-fast отклонит дефолты при старте до открытия соединений.
+
 # Общая база для всех процессов приложения (api, reconciler, digest и
 # one-shot jobs). Один образ — одна копия зависимостей, различаются только
 # `command` и профиль.
@@ -21,6 +28,7 @@ x-app-base: &app-base
     POSTGRES_HOST: postgres
     POSTGRES_PORT: "5432"
     POSTGRES_USER: ${POSTGRES_USER:-postgres}
+    # DEV ONLY: в prod обязателен собственный секрет (AppConfig fail-fast).
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     POSTGRES_DB: ${POSTGRES_DB:-orlahs}
     REDIS_HOST: redis
@@ -28,6 +36,8 @@ x-app-base: &app-base
     REDIS_DB: ${REDIS_DB:-0}
     QDRANT_URL: http://qdrant:6333
     QDRANT_GRPC_URL: grpc://qdrant:6334
+    # Обязателен в prod: QDRANT_URL внутри compose не-loopback.
+    QDRANT_API_KEY: ${QDRANT_API_KEY:-}
     QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
     QDRANT_REPLICATION_FACTOR: ${QDRANT_REPLICATION_FACTOR:-1}
     # CRITICAL-фаза: Reranker (C-01/C-03/C-04), circuit breaker (C-03),
@@ -113,12 +123,19 @@ services:
   redis:
     image: redis:7-alpine
     container_name: oriahs-redis
+    environment:
+      # DEV ONLY: пустой пароль допустим только в dev; в prod — случайный секрет.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - 'if [ -n "$REDIS_PASSWORD" ]; then exec redis-server --requirepass "$REDIS_PASSWORD"; else exec redis-server; fi'
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli -a "$REDIS_PASSWORD" ping; else redis-cli ping; fi | grep -q PONG']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -161,6 +178,7 @@ services:
     ports:
       - "${GRAFANA_PORT:-3000}:3000"
     environment:
+      # DEV ONLY: в prod обязателен собственный пароль (AppConfig fail-fast).
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:

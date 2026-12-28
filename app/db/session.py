@@ -37,8 +37,29 @@ naming_meta = MetaData(naming_convention=convention)
 
 
 def create_engine() -> AsyncEngine:
-    """Build the async engine from settings (call once per process)."""
-    return create_async_engine(settings.postgres.dsn, echo=settings.debug)
+    """Build the async engine from settings (call once per process, PS-16).
+
+    All pool sizes and timeouts come from ``PostgresConfig``; ``echo`` is never
+    enabled in production to avoid leaking query parameters into logs.
+    """
+    config = settings.postgres
+    return create_async_engine(
+        config.dsn,
+        echo=settings.debug and settings.environment != "prod",
+        pool_size=config.pool_size,
+        max_overflow=config.max_overflow,
+        pool_timeout=config.pool_timeout_seconds,
+        pool_recycle=config.pool_recycle_seconds,
+        pool_pre_ping=config.pool_pre_ping,
+        connect_args={
+            "timeout": config.connect_timeout_seconds,
+            "command_timeout": config.command_timeout_seconds,
+            "server_settings": {
+                "statement_timeout": str(config.statement_timeout_ms),
+                "application_name": "oriahs",
+            },
+        },
+    )
 
 
 engine = create_engine()

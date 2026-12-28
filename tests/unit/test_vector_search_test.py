@@ -195,6 +195,7 @@ async def test_results_sorted_by_score_desc_and_k_forwarded() -> None:
     from unittest.mock import patch
 
     with patch("app.search.vector.settings") as mock_settings:
+        mock_settings.qdrant.search_timeout_seconds = 1.5
         mock_settings.feature_flags.asymmetric_indexing_enabled = True
         hits = await vector_search(
             session=_fake_session({}),
