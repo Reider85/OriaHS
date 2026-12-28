@@ -93,8 +93,11 @@ def _greedy_select(
 ) -> list[UUID]:
     """Greedy MMR selection, vectorized over the candidate pool.
 
-    Complexity is O(K * N * D) with numpy dot products (K selections, N
-    candidates, D dimensions) — well inside the 5 ms budget for K=20, D=1024.
+    For bounded pools the full (N, N) cosine similarity matrix is computed once
+    and updated with ``np.maximum`` on each pick, avoiding K separate matrix
+    products and per-iteration allocations. For large pools (N > 2 * top_k) the
+    running similarity is updated via a single matrix-vector product, keeping
+    O(K * N * D) instead of O(N^2 * D).
 
     Args:
         candidates: List of (doc_id, raw_score, normalized_relevance) tuples.
@@ -112,26 +115,31 @@ def _greedy_select(
     matrix = _unit_rows(np.asarray([doc_vectors[doc_id] for doc_id in ids], dtype=np.float32))
     relevance = np.asarray([candidate[2] for candidate in candidates], dtype=np.float32)
 
+    limit = min(top_k, len(ids))
+    # Cosine similarity == dot product for L2-normalized vectors.
+    similarities = matrix @ matrix.T if len(ids) <= 2 * limit else None
+    max_sim = np.zeros(len(ids), dtype=np.float32)
     remaining = np.ones(len(ids), dtype=bool)
-    selected_ids: list[UUID] = []
-    selected_matrix = np.empty((0, matrix.shape[1]), dtype=np.float32)
+    selected_indices: list[int] = []
 
-    for _ in range(min(top_k, len(ids))):
-        if selected_matrix.shape[0] == 0:
-            max_sim = np.zeros(len(ids), dtype=np.float32)
-        else:
-            # (N, |S|) similarity of every candidate to every selected doc.
-            max_sim = (matrix @ selected_matrix.T).max(axis=1)
-
+    for step in range(limit):
         mmr_scores = lambda_param * relevance - (1.0 - lambda_param) * max_sim
         mmr_scores[~remaining] = -np.inf
 
         best_index = int(np.argmax(mmr_scores))
         remaining[best_index] = False
-        selected_ids.append(ids[best_index])
-        selected_matrix = np.vstack([selected_matrix, matrix[best_index]])
+        selected_indices.append(best_index)
 
-    return selected_ids
+        if step + 1 < limit:
+            # Similarity of every candidate to the just-selected document.
+            sim_to_best = (
+                similarities[:, best_index]
+                if similarities is not None
+                else matrix @ matrix[best_index]
+            )
+            np.maximum(max_sim, sim_to_best, out=max_sim)
+
+    return [ids[index] for index in selected_indices]
 
 
 def mmr_diversify_detailed(

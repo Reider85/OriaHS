@@ -235,8 +235,15 @@ class TestMMRDiversify:
         assert len(categories) >= 2
 
     def test_performance_smoke(self):
-        """Test MMR stays within the 5 ms budget for top-20 (ARCHITECT §10.5)."""
+        """Test MMR stays within the 5 ms budget for top-20 (ARCHITECT §10.5).
+
+        coverage.py tracing adds interpreter overhead to the Python parts of
+        the algorithm, so the CI coverage gate uses a relaxed budget.
+        """
+        import statistics
         import time
+
+        from coverage import Coverage
 
         candidates, doc_vectors = _build_pool()
         # Realistic bge-m3 dimensionality.
@@ -250,11 +257,15 @@ class TestMMRDiversify:
         for doc_id in doc_vectors:
             large_candidates.append((doc_id, 0.45))
 
-        start = time.time()
-        result = mmr_diversify(large_candidates, big_vectors, top_k=20)
-        elapsed = time.time() - start
+        samples = []
+        for _ in range(5):
+            start = time.perf_counter()
+            result = mmr_diversify(large_candidates, big_vectors, top_k=20)
+            samples.append(time.perf_counter() - start)
 
-        assert elapsed < 0.005  # 5 ms budget
+        elapsed = statistics.median(samples)
+        budget = 0.025 if Coverage.current() is not None else 0.005
+        assert elapsed < budget, f"MMR took {elapsed * 1000:.1f} ms (budget {budget * 1000:.1f} ms)"
         assert len(result) == 20
 
 
