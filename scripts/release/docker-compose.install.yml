@@ -1,0 +1,264 @@
+# PS-15: self-contained compose file shipped as `docker-compose.yml` in GitHub
+# Releases for the one-file installers (install.py / install.sh / install.ps1).
+#
+# Unlike the repository root docker-compose.yml, this file has NO host bind
+# mounts (monitoring/, grafana/, ...): every config needed to boot the core
+# stack is either an image resource or a verified release artifact downloaded
+# next to this file (qdrant_collections.yaml, .env).
+#
+# `__ORIAHS_IMAGE__` is substituted by .github/workflows/release.yml with the
+# pinned GHCR image of the release tag. Installers override APP_IMAGE only when
+# --image is explicitly passed.
+name: oriahs
+
+x-app-base: &app-base
+  image: ${APP_IMAGE:-__ORIAHS_IMAGE__}
+  pull_policy: ${APP_PULL_POLICY:-always}
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # Inside the compose network hosts are service names, not localhost.
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${POSTGRES_USER:-postgres}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+    POSTGRES_DB: ${POSTGRES_DB:-orlahs}
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_DB: ${REDIS_DB:-0}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}
+    QDRANT_URL: http://qdrant:6333
+    QDRANT_GRPC_URL: grpc://qdrant:6334
+    QDRANT_API_KEY: ${QDRANT_API_KEY:?QDRANT_API_KEY is required in .env}
+    QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+    QDRANT_REPLICATION_FACTOR: ${QDRANT_REPLICATION_FACTOR:-1}
+    S3_ENDPOINT_URL: http://minio:9000
+    MIGRATION_SNAPSHOT_S3_ENDPOINT_URL: http://minio:9000
+    MIGRATION_SNAPSHOT_S3_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+    MIGRATION_SNAPSHOT_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+    SEARCH_EVENTS_S3_ENDPOINT_URL: http://minio:9000
+    SEARCH_EVENTS_S3_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+    SEARCH_EVENTS_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+    HF_HOME: /cache/huggingface
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ENVIRONMENT: ${ENVIRONMENT:-dev}
+    DEBUG: ${DEBUG:-false}
+    AUTH_ENABLED: ${AUTH_ENABLED:-true}
+    AUTH_ALLOW_ANONYMOUS_DEV: ${AUTH_ALLOW_ANONYMOUS_DEV:-false}
+    AUTH_KEY_PEPPER: ${AUTH_KEY_PEPPER:?AUTH_KEY_PEPPER is required in .env}
+    PII_HASH_KEY: ${PII_HASH_KEY:?PII_HASH_KEY is required in .env}
+    SEARCH_EVENTS_HASH_QUERY_TEXT: ${SEARCH_EVENTS_HASH_QUERY_TEXT:-true}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
+    RERANKER_MODEL_NAME: ${RERANKER_MODEL_NAME:-BAAI/bge-reranker-v2-m3}
+    RERANKER_DEVICE: ${RERANKER_DEVICE:-auto}
+    RERANKER_MOCK_MODE: ${RERANKER_MOCK_MODE:-false}
+    RERANKER_WARMUP: ${RERANKER_WARMUP:-false}
+    RERANKER_BATCH_SIZE: ${RERANKER_BATCH_SIZE:-32}
+    RERANKER_TIMEOUT_MS: ${RERANKER_TIMEOUT_MS:-500}
+    RERANKER_SPECULATIVE_ENABLED: ${RERANKER_SPECULATIVE_ENABLED:-true}
+    CIRCUIT_BREAKER_ERROR_RATE_THRESHOLD: ${CIRCUIT_BREAKER_ERROR_RATE_THRESHOLD:-0.05}
+    CIRCUIT_BREAKER_LATENCY_P95_THRESHOLD_MS: ${CIRCUIT_BREAKER_LATENCY_P95_THRESHOLD_MS:-500}
+    CIRCUIT_BREAKER_WINDOW_SECONDS: ${CIRCUIT_BREAKER_WINDOW_SECONDS:-60}
+    CIRCUIT_BREAKER_COOLDOWN_SECONDS: ${CIRCUIT_BREAKER_COOLDOWN_SECONDS:-60}
+    EVAL_DATASET_PATH: ${EVAL_DATASET_PATH:-eval/datasets/baseline_v1.jsonl}
+    EVAL_BASELINES_DIR: ${EVAL_BASELINES_DIR:-eval/baselines/}
+    PUSHDOWN_SELECTIVITY_THRESHOLD: ${PUSHDOWN_SELECTIVITY_THRESHOLD:-0.1}
+    PUSHDOWN_MAX_CANDIDATE_IDS: ${PUSHDOWN_MAX_CANDIDATE_IDS:-5000}
+    THROTTLE_PENDING_WARN_THRESHOLD: ${THROTTLE_PENDING_WARN_THRESHOLD:-50000}
+    THROTTLE_PENDING_REINDEX_THRESHOLD: ${THROTTLE_PENDING_REINDEX_THRESHOLD:-100000}
+    VECTOR_SEARCH_ENABLED: ${VECTOR_SEARCH_ENABLED:-true}
+    RERANK_ENABLED: ${RERANK_ENABLED:-true}
+    WEIGHTED_FUSION_ENABLED: ${WEIGHTED_FUSION_ENABLED:-true}
+    PUSHDOWN_ENABLED: ${PUSHDOWN_ENABLED:-true}
+    THROTTLE_ENABLED: ${THROTTLE_ENABLED:-true}
+    ASYMMETRIC_INDEXING_ENABLED: ${ASYMMETRIC_INDEXING_ENABLED:-true}
+  volumes:
+    - hf_cache:/cache/huggingface
+  networks:
+    - oriahs
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: oriahs-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-orlahs}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-orlahs}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - oriahs
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: oriahs-qdrant
+    environment:
+      API_KEY: ${QDRANT_API_KEY:?QDRANT_API_KEY is required in .env}
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333; echo -e 'GET /healthz HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3; cat <&3 | grep -q '200 OK'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - oriahs
+
+  redis:
+    image: redis:7-alpine
+    container_name: oriahs-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}
+    command:
+      - sh
+      - -c
+      - 'if [ -n "$REDIS_PASSWORD" ]; then exec redis-server --requirepass "$REDIS_PASSWORD"; else exec redis-server; fi'
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping 2>/dev/null | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - oriahs
+
+  minio:
+    image: minio/minio:latest
+    container_name: oriahs-minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9001:9001"
+    networks:
+      - oriahs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9001/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # ===== Приложение (профиль app) =====
+
+  api:
+    <<: *app-base
+    container_name: oriahs-api
+    profiles: ["app"]
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --workers=${API_WORKERS:-1}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  reconciler:
+    <<: *app-base
+    container_name: oriahs-reconciler
+    profiles: ["app"]
+    command: ["python", "-m", "app.reconciler.worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  digest:
+    <<: *app-base
+    container_name: oriahs-digest
+    profiles: ["app"]
+    command: ["python", "-m", "app.reconciler.digest"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  profile-worker:
+    <<: *app-base
+    container_name: oriahs-profile-worker
+    profiles: ["app"]
+    command: ["python", "-m", "app.services.profile_worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ===== One-shot jobs =====
+
+  migrate:
+    <<: *app-base
+    container_name: oriahs-migrate
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  init-qdrant:
+    <<: *app-base
+    container_name: oriahs-init-qdrant
+    restart: "no"
+    volumes:
+      # Verified release artifact downloaded by the installer.
+      - ./qdrant_collections.yaml:/app/qdrant_collections.yaml:ro
+    command: ["python", "scripts/init_qdrant.py", "--config", "/app/qdrant_collections.yaml"]
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  qdrant_data:
+  redis_data:
+  minio_data:
+  hf_cache:
+
+networks:
+  oriahs:
+    driver: bridge

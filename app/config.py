@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -52,9 +53,14 @@ class RedisConfig(BaseSettings):
     port: int = 6379
     db: int = 0
     pool_size: int = 10
+    # PS-15: optional AUTH password for the Redis container installed by
+    # install.{py,sh,ps1}; empty keeps the dev DSN unchanged.
+    password: str = ""
 
     @property
     def dsn(self) -> str:
+        if self.password:
+            return f"redis://:{quote(self.password, safe='')}@{self.host}:{self.port}/{self.db}"
         return f"redis://{self.host}:{self.port}/{self.db}"
 
 

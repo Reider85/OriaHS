@@ -1,0 +1,107 @@
+name: Installer smoke (PS-15)
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: Syntax & lint (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - name: Python syntax & ruff
+        run: |
+          python3 -m py_compile install.py scripts/release/installer_fixture_server.py scripts/release/installer_smoke_check.py
+          uvx ruff check install.py scripts/release/
+      - name: Bash syntax & shellcheck
+        run: |
+          bash -n install.sh
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          fi
+          shellcheck -S warning install.sh
+
+  syntax-ps:
+    name: PowerShell syntax (windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Parse install.ps1
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile('install.ps1', [ref]$null, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          python -m py_compile install.py
+
+  dry-run:
+    name: Dry-run ${{ matrix.os }} (${{ matrix.expect }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            expect: sh
+          - os: windows-latest
+            expect: ps1
+          - os: macos-latest
+            expect: py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dry-run parity check
+        run: python scripts/release/installer_smoke_check.py --expect ${{ matrix.expect }}
+
+  e2e:
+    name: Optional Docker end-to-end smoke
+    if: ${{ vars.INSTALLER_E2E == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve release version from source
+        id: version
+        run: |
+          VERSION="$(python3 -c "import re,pathlib; print(re.search(r'__version__\s*=\s*\"([0-9.]+)\"', pathlib.Path('app/__init__.py').read_text()).group(1))")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Install pinned version
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/oriahs-e2e
+        run: |
+          python3 install.py --version "${{ steps.version.outputs.version }}" \
+            --dir "$INSTALL_DIR" --api-port 8123 --non-interactive
+      - name: Tear down
+        if: always()
+        env:
+          INSTALL_DIR: ${{ runner.temp }}/oriahs-e2e
+        run: |
+          if [ -f "$INSTALL_DIR/docker-compose.yml" ]; then
+            docker compose --project-directory "$INSTALL_DIR" -f "$INSTALL_DIR/docker-compose.yml" --profile app down -v
+          fi

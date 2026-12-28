@@ -16,7 +16,7 @@
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-distributed%20tracing-000000.svg?logo=opentelemetry&logoColor=white)](https://opentelemetry.io/)
 [![Status: Production-Ready](https://img.shields.io/badge/status-production--ready-brightgreen.svg)](#-development-phases)
 
-[Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [GHCR](#5-run-from-ghcr-ps-14) · [Phases](#-development-phases) · [API](#-api-contracts) · [Observability](#-observability) · [Testing](#-testing-and-quality) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md)
+[Features](#-features) · [Architecture](#-architecture) · [Quick Start](#-quick-start) · [Installers](#6-one-file-installers-ps-15) · [GHCR](#5-run-from-ghcr-ps-14) · [Phases](#-development-phases) · [API](#-api-contracts) · [Observability](#-observability) · [Testing](#-testing-and-quality) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md)
 
 > **Full guide:** [analitics/README.md](./analitics/README.md)
 
@@ -299,9 +299,30 @@ cosign verify ghcr.io/reider85/oriahs:0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Every stable GitHub Release also attaches `wheel`, `sdist`, `SHA256SUMS` and
-`sbom.cdx.json`; verify downloads with `sha256sum -c SHA256SUMS`.
+Every stable GitHub Release also attaches `wheel`, `sdist`, `SHA256SUMS`,
+`sbom.cdx.json`, and the self-contained installer bundle (`docker-compose.yml`,
+`qdrant_collections.yaml`, `env.example`); verify downloads with
+`sha256sum -c SHA256SUMS`.
 Python distributions are published to PyPI (see section 4), not to GitHub Packages.
+
+### 6. One-file installers (PS-15)
+
+No clone needed — download a single installer and run it:
+
+```bash
+./install.sh --dry-run      # Linux/macOS
+python install.py           # Python 3.11+, stdlib only
+.\install.ps1 -DryRun       # Windows PowerShell 5.1+/7
+```
+
+The installer resolves the latest stable release (or `--version X.Y.Z`),
+verifies SHA-256 checksums of the release artifacts, generates random secrets
+in `~/.oriahs/.env`, pulls `ghcr.io/<owner>/oriahs:<version>`, boots the stack,
+runs migrations/init-qdrant, waits for `/health/ready` and prints the bootstrap
+admin API key once. Flags are identical across all three files (`--version`,
+`--dir`, `--api-port`, `--non-interactive`, `--dry-run`, `--no-start`,
+`--image`, `--upgrade`, `--repo`). See [`docs/installer.md`](./docs/installer.md)
+for upgrade, uninstall and security details.
 
 ---
 

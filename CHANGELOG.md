@@ -36,9 +36,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   image `ghcr.io/reider85/oriahs` with semver/`sha-`/`edge`/`latest` tags, OCI
   labels, SBOM + build provenance attestations, keyless cosign signature, and a
   PR build check without push.
-- Stable GitHub Releases now attach wheel, sdist, `SHA256SUMS` and CycloneDX
-  `sbom.cdx.json`, with release notes extracted from `CHANGELOG.md`; compose
-  accepts `APP_IMAGE`/`APP_PULL_POLICY` overrides for running from GHCR.
+- Stable GitHub Releases now attach wheel, sdist, `SHA256SUMS`, CycloneDX
+  `sbom.cdx.json`, and a self-contained installer compose bundle
+  (`docker-compose.yml`, `qdrant_collections.yaml`, `env.example`), with release
+  notes extracted from `CHANGELOG.md`; compose accepts `APP_IMAGE`/
+  `APP_PULL_POLICY` overrides for running from GHCR.
+- One-file installers (`PS-15`): `install.py` (stdlib only), `install.sh` and
+  `install.ps1` with identical flags, SHA-256 artifact verification, random
+  `.env` secrets, idempotent re-runs, `--dry-run`, `--upgrade`, bootstrap admin
+  API key printed once, plus `docs/installer.md` and an `installer-smoke` CI job.
+- Optional `REDIS_PASSWORD` support in `RedisConfig.dsn` for authenticated Redis
+  containers deployed by the installers (dev default unchanged).
 
 ### Changed
 - Moved `pytest-mock` out of runtime dependencies into the `dev` group.

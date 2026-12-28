@@ -50,6 +50,24 @@ jobs:
           upload-artifact: "false"
           upload-release-assets: "false"
 
+      # PS-15: ship a self-contained compose file + collection spec + env
+      # template alongside wheel/sdist so one-file installers need no clone.
+      - name: Prepare installer release assets
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          OWNER_LOWER="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/${OWNER_LOWER}/oriahs:${VERSION}"
+          sed "s|__ORIAHS_IMAGE__|${IMAGE}|g" scripts/release/docker-compose.install.yml > dist/docker-compose.yml
+          cp qdrant_collections.yaml dist/qdrant_collections.yaml
+          cp .env.example dist/env.example
+          POSTGRES_PASSWORD=check REDIS_PASSWORD=check QDRANT_API_KEY=check \
+          AUTH_KEY_PEPPER=check PII_HASH_KEY=check MINIO_ROOT_USER=check \
+          MINIO_ROOT_PASSWORD=check \
+          docker compose --project-directory dist -f dist/docker-compose.yml config --quiet
+
       - name: Generate SHA256SUMS
         working-directory: dist
         run: sha256sum * > SHA256SUMS
@@ -104,5 +122,8 @@ jobs:
             dist/*.tar.gz
             dist/SHA256SUMS
             dist/sbom.cdx.json
+            dist/docker-compose.yml
+            dist/qdrant_collections.yaml
+            dist/env.example
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
