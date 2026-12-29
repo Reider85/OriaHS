@@ -109,7 +109,7 @@ class BackfillWorker:
         )
 
         # Update final progress
-        migration_backfill_progress.labels(migration_id=self.migration_id).set(total_docs)
+        migration_backfill_progress.set(total_docs)
 
         logger.info(
             "Backfill completed",

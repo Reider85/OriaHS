@@ -255,9 +255,9 @@ async def run_canary_check(
     )
 
     # Update metrics
-    migration_canary_similarity.labels(migration_id=migration_id, kind="avg").set(avg_sim)
-    migration_canary_similarity.labels(migration_id=migration_id, kind="min").set(min_sim)
-    migration_canary_similarity.labels(migration_id=migration_id, kind="max").set(max_sim)
+    migration_canary_similarity.labels(kind="avg").set(avg_sim)
+    migration_canary_similarity.labels(kind="min").set(min_sim)
+    migration_canary_similarity.labels(kind="max").set(max_sim)
 
     logger.info(
         "Canary check completed",

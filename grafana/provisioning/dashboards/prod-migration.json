@@ -22,7 +22,7 @@
     "panels": [
       {
         "id": 1,
-        "title": "Active Migrations",
+        "title": "Backfill Active (PS-18: aggregated)",
         "type": "stat",
         "datasource": {
           "type": "prometheus",
@@ -30,7 +30,7 @@
         },
         "targets": [
           {
-            "expr": "count(count by (migration_id) (migration_backfill_progress > 0))",
+            "expr": "migration_backfill_progress > 0",
             "legendFormat": "Active"
           }
         ],
@@ -61,7 +61,7 @@
         "targets": [
           {
             "expr": "migration_backfill_progress",
-            "legendFormat": "{{migration_id}}",
+            "legendFormat": "Backfill",
             "instant": false
           }
         ],
@@ -94,7 +94,7 @@
         "targets": [
           {
             "expr": "migration_backfill_speed",
-            "legendFormat": "{{migration_id}}",
+            "legendFormat": "Backfill",
             "instant": false
           }
         ],
@@ -124,17 +124,17 @@
         "targets": [
           {
             "expr": "migration_canary_similarity{kind=\"avg\"}",
-            "legendFormat": "{{migration_id}} (avg)",
+            "legendFormat": "avg",
             "instant": false
           },
           {
             "expr": "migration_canary_similarity{kind=\"min\"}",
-            "legendFormat": "{{migration_id}} (min)",
+            "legendFormat": "min",
             "instant": false
           },
           {
             "expr": "migration_canary_similarity{kind=\"max\"}",
-            "legendFormat": "{{migration_id}} (max)",
+            "legendFormat": "max",
             "instant": false
           }
         ],
@@ -227,8 +227,8 @@
         },
         "targets": [
           {
-            "expr": "sum by (status) (count by (migration_id, status) (migration_backfill_progress > 0))",
-            "legendFormat": "{{status}}"
+            "expr": "migration_backfill_progress > 0",
+            "legendFormat": "Active backfill"
           }
         ],
         "fieldConfig": {
@@ -256,7 +256,7 @@
         "targets": [
           {
             "expr": "migration_backfill_progress",
-            "legendFormat": "{{migration_id}}",
+            "legendFormat": "Backfill",
             "instant": true
           }
         ],
@@ -286,7 +286,6 @@
                 "Value": true
               },
               "includeByName": {
-                "migration_id": true,
                 "Value": true
               },
               "renameByName": {

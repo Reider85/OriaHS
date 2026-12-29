@@ -235,9 +235,7 @@ class SearchOrchestrator:
                         list(experiment.variants.keys()),
                         experiment.weights,
                     )
-                    metrics.ab_assignments_total.labels(
-                        experiment_id=req.experiment_id, variant=variant
-                    ).inc()
+                    metrics.ab_assignments_total.labels(variant=variant).inc()
 
                     # Apply variant-specific parameter overlay (whitelisted
                     # SearchRequest fields only — unknown overlay keys are
@@ -605,9 +603,7 @@ class SearchOrchestrator:
             current_span.set_attribute("latency_ms", latency_ms)
             current_span.set_attribute("degraded", degraded)
 
-        metrics.search_latency_ms.labels(tenant_id=str(req.tenant_id), fusion=req.fusion).observe(
-            latency_ms
-        )
+        metrics.search_latency_ms.labels(fusion=req.fusion).observe(latency_ms)
 
         # Expose personalization debug info if applied
         if personalized_debug and req.explain:
@@ -815,7 +811,7 @@ class SearchOrchestrator:
         rerank_requested = req.rerank and self._flags.rerank_enabled and self._reranker is not None
 
         if not rerank_requested:
-            outcome = await self._collect_channels(lex_task, vec_task, deadline, req.tenant_id)
+            outcome = await self._collect_channels(lex_task, vec_task, deadline)
             if req.rerank:
                 # Caller asked for rerank but it is unavailable (no GPU, flag
                 # off, or no service injected) — serve fusion-only.
@@ -831,7 +827,7 @@ class SearchOrchestrator:
 
         if self._breaker is not None and self._breaker.is_open():
             # Early return: RerankerService must not be called at all.
-            outcome = await self._collect_channels(lex_task, vec_task, deadline, req.tenant_id)
+            outcome = await self._collect_channels(lex_task, vec_task, deadline)
             outcome.rerank_degraded = True
             logger.warning(
                 "Circuit breaker open, skipping rerank", extra={"state": self._breaker.state()}
@@ -845,7 +841,7 @@ class SearchOrchestrator:
         ):
             return await self._run_speculative(req, lex_task, vec_task, deadline)
 
-        outcome = await self._collect_channels(lex_task, vec_task, deadline, req.tenant_id)
+        outcome = await self._collect_channels(lex_task, vec_task, deadline)
         if not outcome.lex_done and not outcome.vec_done:
             return outcome
 
@@ -857,7 +853,6 @@ class SearchOrchestrator:
         lex_task: asyncio.Task[list[LexicalHit]],
         vec_task: asyncio.Task[list[VectorHit]] | None,
         deadline: float,
-        tenant_id: UUID,
     ) -> _ChannelOutcome:
         """Await both channels under the overall deadline, cancelling stragglers.
 
@@ -884,7 +879,7 @@ class SearchOrchestrator:
             logger.warning(
                 "Search deadline exceeded, cancelling stragglers", extra={"pending": len(pending)}
             )
-            metrics.search_partial_total.labels(tenant_id=str(tenant_id)).inc()
+            metrics.search_partial_total.inc()
 
         for task in pending:
             task.cancel()
@@ -960,7 +955,7 @@ class SearchOrchestrator:
             logger.warning("Speculative rerank exceeded deadline, falling back to fusion")
             for task in (lex_task, vec_task):
                 task.cancel()
-            collected = await self._collect_channels(lex_task, vec_task, deadline, req.tenant_id)
+            collected = await self._collect_channels(lex_task, vec_task, deadline)
             collected.partial = True
             if collected.lex_done or collected.vec_done:
                 collected.rerank_scores = await self._plain_rerank(req, collected)
@@ -983,7 +978,7 @@ class SearchOrchestrator:
         # raised before gathering, fall back to collecting them normally
         # rather than reading a result off a still-pending task.
         if not (lex_task.done() and vec_task.done()):
-            collected = await self._collect_channels(lex_task, vec_task, deadline, req.tenant_id)
+            collected = await self._collect_channels(lex_task, vec_task, deadline)
             collected.rerank_degraded = outcome.rerank_degraded
             return collected
 

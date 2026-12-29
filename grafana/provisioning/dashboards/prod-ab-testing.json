@@ -60,8 +60,8 @@
         },
         "targets": [
           {
-            "expr": "sum by (experiment_id, variant) (rate(ab_assignments_total[5m]))",
-            "legendFormat": "{{experiment_id}} / {{variant}}"
+            "expr": "sum by (variant) (rate(ab_assignments_total[5m]))",
+            "legendFormat": "{{variant}}"
           }
         ],
         "fieldConfig": {

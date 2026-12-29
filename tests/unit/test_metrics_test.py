@@ -6,8 +6,12 @@ Prometheus registry and that increment/observe operations update the exposed val
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import prometheus_client
 import pytest
+import yaml
 
 from app.observability import metrics
 
@@ -50,6 +54,22 @@ def _reset_metrics() -> None:  # type: ignore[misc]
         metrics.negative_cache_hits_total,
         metrics.negative_cache_sets_total,
         metrics.negative_cache_hit_rate,
+        # PS-18: personalization, readiness, A/B, migration, shadow metrics
+        metrics.readiness_check_status,
+        metrics.profile_vector_updates_total,
+        metrics.personalized_searches_total,
+        metrics.profile_vector_dimension,
+        metrics.contextual_profile_used_total,
+        metrics.session_profiles_expired_total,
+        metrics.ab_assignments_total,
+        metrics.ab_significance_checked_total,
+        metrics.shadow_traffic_total,
+        metrics.shadow_traffic_errors_total,
+        metrics.shadow_traffic_latency_ms,
+        metrics.migration_backfill_progress,
+        metrics.migration_backfill_speed,
+        metrics.migration_canary_similarity,
+        metrics.migration_snapshots_created_total,
     ]:
         if hasattr(collector, "clear"):
             collector.clear()
@@ -70,18 +90,18 @@ class TestSearchLatencyMs:
         assert "search_latency_ms" in output
 
     def test_observe_increments_bucket(self) -> None:
-        metrics.search_latency_ms.labels(tenant_id="t1", fusion="rrf").observe(150)
+        metrics.search_latency_ms.labels(fusion="rrf").observe(150)
         output = _gather()
-        # Labels are sorted alphabetically: fusion, le, tenant_id
-        assert 'search_latency_ms_bucket{fusion="rrf",le="150.0",tenant_id="t1"}' in output
-        assert 'search_latency_ms_count{fusion="rrf",tenant_id="t1"}' in output
+        # Buckets [10..1000], so 150ms lands in le="200.0"; no tenant_id label (PS-18).
+        assert 'search_latency_ms_bucket{fusion="rrf",le="200.0"} 1.0' in output
+        assert 'search_latency_ms_count{fusion="rrf"} 1.0' in output
 
-    def test_multiple_labels(self) -> None:
-        metrics.search_latency_ms.labels(tenant_id="t1", fusion="rrf").observe(50)
-        metrics.search_latency_ms.labels(tenant_id="t2", fusion="rrf").observe(200)
+    def test_multiple_strategies_no_tenant_cardinality(self) -> None:
+        metrics.search_latency_ms.labels(fusion="rrf").observe(50)
+        metrics.search_latency_ms.labels(fusion="weighted").observe(200)
         output = _gather()
-        assert 'tenant_id="t1"' in output
-        assert 'tenant_id="t2"' in output
+        assert 'search_latency_ms_count{fusion="rrf"} 1.0' in output
+        assert 'search_latency_ms_count{fusion="weighted"} 1.0' in output
 
 
 class TestIndexLagSeconds:
@@ -323,3 +343,157 @@ class TestAllMetricsExposed:
     def test_metric_present(self, metric_name: str) -> None:
         output = _gather()
         assert metric_name in output, f"Metric {metric_name!r} not found in exposition"
+
+
+class TestLabelCardinalityPolicy:
+    """PS-18: no unbounded/PII labels; series count must not grow with tenants."""
+
+    def test_no_forbidden_labels_in_registry(self) -> None:
+        for metric in prometheus_client.REGISTRY.collect():
+            for sample in metric.samples:
+                assert not (metrics.FORBIDDEN_LABELS & set(sample.labels)), (
+                    f"Forbidden label on {sample.name}: {sample.labels}"
+                )
+
+    def test_bounded_label_values(self) -> None:
+        # Exercise every bounded category label, including arbitrary session ids.
+        for i in range(25):
+            metrics.contextual_profile_used_total.labels(
+                context_type=metrics.context_type_label(f"session:uuid-{i}")
+            ).inc()
+        for key, expected in [
+            ("default", "default"),
+            ("time-of-day:morning", "time_of_day"),
+            ("device:mobile", "device"),
+            ("session:abc123", "session"),
+        ]:
+            assert metrics.context_type_label(key) == expected
+
+        observed: dict[str, set[str]] = {}
+        for metric in prometheus_client.REGISTRY.collect():
+            for sample in metric.samples:
+                for label, value in sample.labels.items():
+                    if label in metrics.BOUNDED_LABEL_VALUES:
+                        observed.setdefault(label, set()).add(value)
+        for label, allowed in metrics.BOUNDED_LABEL_VALUES.items():
+            assert observed.get(label, set()) <= allowed
+
+    def test_cardinality_smoke_many_tenants(self) -> None:
+        def _series_keys() -> set[tuple[str, tuple[tuple[str, str], ...]]]:
+            return {
+                (sample.name, tuple(sorted(sample.labels.items())))
+                for metric in prometheus_client.REGISTRY.collect()
+                for sample in metric.samples
+            }
+
+        def _simulate_tenant(i: int) -> None:
+            tid = f"00000000-0000-0000-0000-{i:012d}"
+            metrics.profile_vector_updates_total.inc()
+            metrics.personalized_searches_total.labels(cold_start="false").inc()
+            metrics.profile_vector_dimension.set(1024)
+            metrics.search_latency_ms.labels(fusion="rrf").observe(10)
+            metrics.search_partial_total.inc()
+            metrics.contextual_profile_used_total.labels(
+                context_type=metrics.context_type_label(f"session:{tid}")
+            ).inc()
+            metrics.ab_assignments_total.labels(variant="A").inc()
+            metrics.ab_significance_checked_total.labels(variant="A", result="significant").inc()
+            metrics.shadow_traffic_total.labels(treatment_strategy="treatment").inc()
+            metrics.shadow_traffic_errors_total.labels(reason="control_failed").inc()
+            metrics.shadow_traffic_latency_ms.observe(10)
+            metrics.migration_backfill_progress.set(i)
+            metrics.migration_backfill_speed.set(1.0)
+            metrics.migration_canary_similarity.labels(kind="avg").set(0.9)
+            metrics.migration_snapshots_created_total.inc()
+            metrics.readiness_check_status.labels(dependency="postgres").set(0)
+
+        # Warm up all label combinations once before taking the baseline.
+        _simulate_tenant(0)
+        before = _series_keys()
+        for i in range(1, 101):
+            _simulate_tenant(i)
+        assert _series_keys() == before
+
+    def test_readiness_check_status(self) -> None:
+        metrics.readiness_check_status.labels(dependency="postgres").set(2)
+        assert 'readiness_check_status{dependency="postgres"} 2.0' in _gather()
+
+
+class TestAlertRules:
+    """PS-18: Prometheus alerts wiring, coverage and non-noisy configuration."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+    ALERTS = ROOT / "monitoring" / "prometheus" / "alerts.yml"
+    PROMETHEUS = ROOT / "monitoring" / "prometheus" / "prometheus.yml"
+    COMPOSE = ROOT / "docker-compose.yml"
+    CI = ROOT / ".github" / "workflows" / "ci.yml"
+    DASHBOARDS = ROOT / "grafana" / "provisioning" / "dashboards"
+
+    def _rules(self) -> list[dict[str, object]]:
+        data = yaml.safe_load(self.ALERTS.read_text(encoding="utf-8"))
+        assert isinstance(data, dict) and "groups" in data
+        rules: list[dict[str, object]] = []
+        for group in data["groups"]:
+            rules.extend(group["rules"])
+        return rules
+
+    def test_every_rule_has_owner_threshold_and_description(self) -> None:
+        rules = self._rules()
+        assert len(rules) >= 15
+        for rule in rules:
+            assert isinstance(rule.get("alert"), str) and rule["alert"]
+            assert isinstance(rule.get("expr"), str) and rule["expr"]
+            assert isinstance(rule.get("for"), str) and rule["for"]
+            labels = rule.get("labels") or {}
+            assert labels.get("owner"), f"Missing owner on {rule['alert']}"
+            assert labels.get("severity") in {"critical", "warning", "info"}
+            annotations = rule.get("annotations") or {}
+            assert annotations.get("summary"), f"Missing summary on {rule['alert']}"
+            assert annotations.get("description"), f"Missing description on {rule['alert']}"
+
+    def test_coverage_and_metric_names(self) -> None:
+        all_exprs = " ".join(str(rule["expr"]) for rule in self._rules())
+        required_signals = (
+            "up{",
+            "readiness_check_status",
+            "outbox_pending_count",
+            "index_lag_seconds",
+            "dead_letter_count",
+            "dead_letters_total",
+            "circuit_breaker_state",
+            "circuit_breaker_requests_total",
+            "search_degraded_total",
+            "eval_last_run_timestamp",
+            "eval_recall_at_10",
+            "eval_regression_detected_total",
+            "embedding_cache_hits_total",
+            "scheduler_job_last_success_timestamp",
+            "scheduler_job_runs_total",
+            "http_requests_total",
+            "search_latency_ms_bucket",
+            "rate_limiter_failures_total",
+            "profile_vector_dimension",
+        )
+        for signal in required_signals:
+            assert signal in all_exprs, f"Alert coverage missing {signal}"
+
+    def test_wired_into_prometheus_compose_and_ci(self) -> None:
+        prom = yaml.safe_load(self.PROMETHEUS.read_text(encoding="utf-8"))
+        assert "/etc/prometheus/alerts.yml" in prom.get("rule_files", [])
+        compose = yaml.safe_load(self.COMPOSE.read_text(encoding="utf-8"))
+        volumes = compose["services"]["prometheus"]["volumes"]
+        assert "./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" in volumes
+        assert "promtool check rules" in self.CI.read_text(encoding="utf-8")
+
+    def test_dashboards_have_no_removed_label_references(self) -> None:
+        forbidden = {"tenant_id", "experiment_id", "migration_id", "user_id", "request_id"}
+        for dashboard in self.DASHBOARDS.glob("*.json"):
+            data = json.loads(dashboard.read_text(encoding="utf-8"))
+            root = data.get("dashboard", data)
+            for panel in root.get("panels", []):
+                for target in panel.get("targets", []):
+                    text = f"{target.get('expr', '')} {target.get('legendFormat', '')}"
+                    for label in forbidden:
+                        assert label not in text, (
+                            f"Dashboard {dashboard.name} panel {panel['id']} uses {label}"
+                        )

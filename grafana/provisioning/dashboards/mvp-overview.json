@@ -140,6 +140,77 @@
             "unit": "none"
           }
         }
+      },
+      {
+        "id": 5,
+        "title": "Rate Limiting (PS-18)",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "sum by (route) (rate(rate_limit_rejections_total[5m]))",
+            "legendFormat": "429 {{route}}"
+          },
+          {
+            "expr": "sum by (outcome) (rate(rate_limiter_failures_total[5m]))",
+            "legendFormat": "redis {{outcome}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [],
+            "unit": "req/s"
+          }
+        }
+      },
+      {
+        "id": 6,
+        "title": "Scheduler Job Runs (PS-18)",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "sum by (job, status) (rate(scheduler_job_runs_total[15m]))",
+            "legendFormat": "{{job}} / {{status}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [],
+            "unit": "ops"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "title": "Scheduler Last Success Age (PS-18)",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "time() - scheduler_job_last_success_timestamp",
+            "legendFormat": "{{job}} age (s)"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [],
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "green",
+                  "value": 0
+                },
+                {
+                  "color": "yellow",
+                  "value": 10800
+                },
+                {
+                  "color": "red",
+                  "value": 93600
+                }
+              ]
+            },
+            "unit": "s"
+          }
+        }
       }
     ],
     "time": {

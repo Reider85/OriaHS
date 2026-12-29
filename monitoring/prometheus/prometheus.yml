@@ -16,6 +16,10 @@ global:
     stack: oriahs
     phase: critical
 
+# PS-18: alerting rules (readiness/outbox/circuit breaker/eval/scheduler/SLO).
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   # API: /metrics (prometheus-fastapi-instrumentator + app/observability/metrics.py).
   # Именно эти series читают mvp-*/critical-* дашборды.

@@ -363,6 +363,4 @@ class ABExperimentQueries:
         else:
             label = "not_significant"
         for name in samples:
-            metrics.ab_significance_checked_total.labels(
-                experiment_id=experiment_id, variant=name, result=label
-            ).inc()
+            metrics.ab_significance_checked_total.labels(variant=name, result=label).inc()

@@ -137,10 +137,7 @@ class ShadowTrafficService:
                 )
                 treatment_requests[variant_name] = request.model_copy(update=params)
             except ValueError as e:
-                metrics.shadow_traffic_errors_total.labels(
-                    reason="strategy_parse_error",
-                    experiment_id=self.config.experiment_id,
-                ).inc()
+                metrics.shadow_traffic_errors_total.labels(reason="strategy_parse_error").inc()
                 raise ValueError(f"Invalid strategy '{strategy_str}': {e}") from e
 
         # Create fresh orchestrators for concurrent execution
@@ -183,20 +180,14 @@ class ShadowTrafficService:
 
         # Process control result
         if control_task.exception():
-            metrics.shadow_traffic_errors_total.labels(
-                reason="control_failed",
-                experiment_id=self.config.experiment_id,
-            ).inc()
+            metrics.shadow_traffic_errors_total.labels(reason="control_failed").inc()
             raise ShadowControlError(f"Control search failed: {control_task.exception()}")
         control_response = control_task.result()
 
         # Process treatment results
         for name, task in treatment_tasks.items():
             if task.exception():
-                metrics.shadow_traffic_errors_total.labels(
-                    reason="treatment_failed",
-                    experiment_id=self.config.experiment_id,
-                ).inc()
+                metrics.shadow_traffic_errors_total.labels(reason="treatment_failed").inc()
                 # Log error but continue with other treatments
                 continue
             treatment_responses[name] = task.result()
@@ -204,15 +195,10 @@ class ShadowTrafficService:
         # Record successful shadow execution
         latency_ms = int((asyncio.get_event_loop().time() - start_time) * 1000)
         for treatment_name in treatment_responses:
-            metrics.shadow_traffic_total.labels(
-                treatment_strategy=treatment_name,
-                experiment_id=self.config.experiment_id,
-            ).inc()
+            metrics.shadow_traffic_total.labels(treatment_strategy=treatment_name).inc()
 
         # Record latency metric
-        metrics.shadow_traffic_latency_ms.labels(
-            experiment_id=self.config.experiment_id,
-        ).observe(latency_ms)
+        metrics.shadow_traffic_latency_ms.observe(latency_ms)
 
         return ShadowResult(
             request=request,

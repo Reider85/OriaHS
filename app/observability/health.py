@@ -20,9 +20,14 @@ from qdrant_client import AsyncQdrantClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.observability.metrics import readiness_check_status
+
 logger = logging.getLogger(__name__)
 
 CheckStatus = Literal["ok", "degraded", "fail"]
+
+# PS-18: fixed status encoding for readiness_check_status gauge.
+_STATUS_VALUE: dict[str, int] = {"ok": 0, "degraded": 1, "fail": 2}
 
 
 class HealthCheckResult(TypedDict):
@@ -100,12 +105,19 @@ class HealthChecker:
 
     async def run_all(self) -> dict[str, HealthCheckResult]:
         """Run every probe sequentially (the session is not concurrency-safe)."""
-        return {
+        checks = {
             "postgres": await self.check_postgres(),
             "qdrant": await self.check_qdrant(),
             "redis": await self.check_redis(),
             "outbox_lag": await self.check_outbox_lag(),
         }
+        # PS-18: expose dependency readiness to Prometheus (bounded 4-value label)
+        # because /health/ready is excluded from http_requests_total.
+        for dependency, result in checks.items():
+            readiness_check_status.labels(dependency=dependency).set(
+                _STATUS_VALUE[result["status"]]
+            )
+        return checks
 
     @staticmethod
     def overall_status(checks: dict[str, HealthCheckResult]) -> str:

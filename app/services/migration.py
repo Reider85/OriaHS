@@ -313,9 +313,9 @@ class MigrationService:
         )
 
         # Update metrics
-        migration_canary_similarity.labels(migration_id=migration_id, kind="avg").set(avg_sim)
-        migration_canary_similarity.labels(migration_id=migration_id, kind="min").set(min_sim)
-        migration_canary_similarity.labels(migration_id=migration_id, kind="max").set(max_sim)
+        migration_canary_similarity.labels(kind="avg").set(avg_sim)
+        migration_canary_similarity.labels(kind="min").set(min_sim)
+        migration_canary_similarity.labels(kind="max").set(max_sim)
 
         logger.info(
             "Canary reindex completed",
@@ -397,7 +397,7 @@ class MigrationService:
         await set_snapshot_s3_key(self.session, migration_id_uuid, s3_key)
 
         # Update metrics
-        migration_snapshots_created_total.labels(collection=collection).inc()
+        migration_snapshots_created_total.inc()
 
         logger.info(
             "Qdrant snapshot created and uploaded",

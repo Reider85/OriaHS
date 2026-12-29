@@ -599,6 +599,8 @@ The phase is triggered by signals (`> 10M` documents, `> 10k` RPS, `> 4 weeks of
 
 Source: `app/observability/metrics.py`.
 
+**Label-политика и алерты (PS-18):** метрики используют только ограниченные allowlist-метки (`fusion`, `cold_start`, `reason`, `status`, `job`, `dependency`, `context_type` и т.п.); `tenant_id`, `user_id`, `request_id`, `query`, `experiment_id`, `migration_id` в labels запрещены — пер-тенантная аналитика доступна через `tenant_search_stats`, `search_outbox_dead_digest` и JSON-логи. Входящий `X-Request-ID` принимается только при `[A-Za-z0-9._-]{1,64}`. Правила алертов `monitoring/prometheus/alerts.yml` (readiness/outbox/circuit breaker/eval/cache/scheduler/5xx/p99) подключены к Prometheus и проверяются `promtool check rules` в CI. Полный список метрик, label-политика и таблица алертов: [`docs/observability.md`](./docs/observability.md).
+
 ### API hardening (PS-02)
 
 - **CORS**: только явный allowlist `CORS_ORIGINS` (JSON-массив); `"*"` запрещён в `prod`, `CORS_ALLOW_CREDENTIALS=true` работает только с явным списком origin.
@@ -687,10 +689,10 @@ uv run pytest                               # unit + integration + e2e
 │   ├── observability/           # metrics, tracing (OTel)
 │   └── db/                      # session, models
 ├── alembic/versions/            # SQL migrations (async engine)
-├── monitoring/prometheus/       # prometheus.yml
-├── grafana/provisioning/        # datasources + 8 dashboards
+├── monitoring/prometheus/       # prometheus.yml + alerts.yml (PS-18)
+├── grafana/provisioning/        # datasources + 11 dashboards
 ├── eval/                        # eval datasets and scripts
-├── docs/                        # schema_drift.md and others
+├── docs/                        # observability.md, schema_drift.md and others
 ├── analitics/                   # ARCHITECT, ROADMAP, BACKLOG, *-PROMPTS
 ├── scripts/                     # infra_up/down, init_qdrant, seed_eval, dod_check
 ├── tests/                       # unit / integration / e2e / contract / chaos

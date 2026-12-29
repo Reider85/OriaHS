@@ -1,0 +1,261 @@
+# Prometheus alerting rules (PS-18, ARCHITECT §11.1).
+#
+# Подключено через rule_files в monitoring/prometheus/prometheus.yml и смонтировано
+# в docker-compose.yml. Пороги задаются здесь (файловая конфигурация): Prometheus
+# не раскрывает ${ENV} внутри rule files, поэтому значения осмысленно зафиксированы
+# и задокументированы в docs/observability.md.
+#
+# Каждое правило имеет владельца (labels.owner), порог/длительность (for) и
+# описание (annotations.summary/description). Проверка:
+#   docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+#     prom/prometheus:v2.54.1 promtool check rules /etc/prometheus/alerts.yml
+
+groups:
+  - name: oriahs-availability
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"oriahs-api|oriahs-scheduler|qdrant|prometheus"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          owner: platform
+          component: availability
+        annotations:
+          summary: "Prometheus target is down ({{ $labels.job }})"
+          description: "Scrape target {{ $labels.job }} has been unreachable for more than 2m."
+          runbook_url: "docs/observability.md#service-down"
+
+      - alert: DependencyReadinessFailed
+        expr: readiness_check_status{dependency=~"postgres|qdrant|redis"} == 2
+        for: 3m
+        labels:
+          severity: critical
+          owner: platform
+          component: readiness
+        annotations:
+          summary: "Readiness probe failed for {{ $labels.dependency }}"
+          description: "/health/ready reports fail for {{ $labels.dependency }} for more than 3m."
+          runbook_url: "docs/observability.md#dependencyreadinessfailed"
+
+  - name: oriahs-outbox
+    interval: 30s
+    rules:
+      - alert: OutboxPendingGrowing
+        expr: outbox_pending_count > 10000
+        for: 15m
+        labels:
+          severity: warning
+          owner: indexing
+          component: outbox
+        annotations:
+          summary: "Outbox backlog exceeds 10000 pending/failed rows"
+          description: "Pending/failed search_outbox rows > 10000 for 15m (reconciler is falling behind)."
+          runbook_url: "docs/observability.md#outboxpendinggrowing"
+
+      - alert: IndexLagHigh
+        expr: index_lag_seconds > 900
+        for: 10m
+        labels:
+          severity: warning
+          owner: indexing
+          component: outbox
+        annotations:
+          summary: "Oldest outbox row is older than 15 minutes"
+          description: "index_lag_seconds > 900s for 10m; Qdrant indexing is lagging."
+          runbook_url: "docs/observability.md#indexlaghigh"
+
+      - alert: DeadLetterBacklog
+        expr: dead_letter_count > 0
+        for: 10m
+        labels:
+          severity: warning
+          owner: indexing
+          component: outbox
+        annotations:
+          summary: "Dead-letter outbox rows need attention"
+          description: "dead_letter_count > 0 for 10m; inspect search_outbox_dead_digest."
+          runbook_url: "docs/observability.md#deadletterbacklog"
+
+      - alert: DeadLetterRateHigh
+        expr: increase(dead_letters_total[15m]) > 10
+        for: 5m
+        labels:
+          severity: critical
+          owner: indexing
+          component: outbox
+        annotations:
+          summary: "More than 10 dead letters in 15 minutes"
+          description: "Rows are repeatedly exhausting max_attempts; check embedding/Qdrant errors."
+          runbook_url: "docs/observability.md#deadletterratehigh"
+
+  - name: oriahs-degradation
+    interval: 30s
+    rules:
+      - alert: CircuitBreakerOpen
+        expr: circuit_breaker_state{component="reranker"} == 2
+        for: 2m
+        labels:
+          severity: critical
+          owner: search
+          component: reranker
+        annotations:
+          summary: "Reranker circuit breaker is open"
+          description: "Circuit breaker for reranker has been open for more than 2m."
+          runbook_url: "docs/observability.md#circuitbreakeropen"
+
+      - alert: CircuitBreakerRejectionsHigh
+        expr: sum(rate(circuit_breaker_requests_total{result="rejected"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          owner: search
+          component: reranker
+        annotations:
+          summary: "Circuit breaker rejects more than 1 req/s"
+          description: "Reranker calls are being rejected by the circuit breaker for 5m."
+          runbook_url: "docs/observability.md#circuitbreakerrejectionshigh"
+
+      - alert: SearchDegradedRateHigh
+        expr: sum(rate(search_degraded_total[5m])) / clamp_min(sum(rate(fusion_strategy_usage_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          owner: search
+          component: search
+        annotations:
+          summary: "More than 5% of searches are degraded"
+          description: "Degraded searches (vector disabled / Qdrant unavailable / deadline) exceed 5% for 10m."
+          runbook_url: "docs/observability.md#searchdegradedratehigh"
+
+  - name: oriahs-eval
+    interval: 1m
+    rules:
+      - alert: NightlyEvalStale
+        expr: time() - eval_last_run_timestamp > 93600
+        for: 15m
+        labels:
+          severity: warning
+          owner: search
+          component: eval
+        annotations:
+          summary: "Nightly eval has not completed in over 26 hours"
+          description: "eval_last_run_timestamp is older than 26h; check the scheduler nightly_eval job."
+          runbook_url: "docs/observability.md#nightlyevalstale"
+
+      - alert: EvalRecallRegression
+        expr: eval_recall_at_10 - (eval_recall_at_10 offset 1d) < -0.02
+        for: 10m
+        labels:
+          severity: warning
+          owner: search
+          component: eval
+        annotations:
+          summary: "Recall@10 dropped by more than 2% day-over-day"
+          description: "eval_recall_at_10 decreased by > 0.02 compared to 1 day ago."
+          runbook_url: "docs/observability.md#evalrecallregression"
+
+      - alert: EvalRegressionDetected
+        expr: increase(eval_regression_detected_total[1h]) > 0
+        for: 0m
+        labels:
+          severity: info
+          owner: search
+          component: eval
+        annotations:
+          summary: "Nightly eval detected a regression"
+          description: "At least one regression was reported by the eval job in the last hour."
+          runbook_url: "docs/observability.md#evalregressiondetected"
+
+  - name: oriahs-cache
+    interval: 1m
+    rules:
+      - alert: EmbeddingCacheHitRateLow
+        expr: rate(embedding_cache_hits_total[15m]) / clamp_min(rate(embedding_cache_requests_total[15m]), 0.001) < 0.2 and rate(embedding_cache_requests_total[15m]) > 0.01
+        for: 15m
+        labels:
+          severity: warning
+          owner: embedding
+          component: cache
+        annotations:
+          summary: "Embedding cache hit rate below 20%"
+          description: "Cache hit ratio < 20% for 15m under active traffic; inspect Redis and cache TTL."
+          runbook_url: "docs/observability.md#embeddingcachehitratelow"
+
+  - name: oriahs-scheduler
+    interval: 1m
+    rules:
+      - alert: SchedulerJobStale
+        expr: (time() - scheduler_job_last_success_timestamp{job=~"partition_management|update_tenant_stats"} > 93600) or (time() - scheduler_job_last_success_timestamp{job="expire_session_profiles"} > 10800) or (time() - scheduler_job_last_success_timestamp{job="nightly_eval"} > 93600)
+        for: 10m
+        labels:
+          severity: warning
+          owner: platform
+          component: scheduler
+        annotations:
+          summary: "A scheduled maintenance job has not succeeded on time"
+          description: "Job staleness exceeds its schedule window (daily jobs > 26h, hourly session expiry > 3h)."
+          runbook_url: "docs/observability.md#schedulerjobstale"
+
+      - alert: SchedulerJobErrors
+        expr: increase(scheduler_job_runs_total{status="error"}[30m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+          owner: platform
+          component: scheduler
+        annotations:
+          summary: "Scheduler job failures in the last 30 minutes"
+          description: "At least one scheduled job run ended with status=error; check scheduler logs."
+          runbook_url: "docs/observability.md#schedulerjoberrors"
+
+  - name: oriahs-slo
+    interval: 30s
+    rules:
+      - alert: High5xxRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          owner: api
+          component: http
+        annotations:
+          summary: "HTTP 5xx rate exceeds 1%"
+          description: "More than 1% of HTTP requests returned 5xx over 5m."
+          runbook_url: "docs/observability.md#high5xxrate"
+
+      - alert: SearchLatencyP99High
+        expr: histogram_quantile(0.99, sum(rate(search_latency_ms_bucket[5m])) by (le)) > 120
+        for: 10m
+        labels:
+          severity: warning
+          owner: search
+          component: latency
+        annotations:
+          summary: "Search p99 latency exceeds 120 ms SLO"
+          description: "search_latency_ms p99 > 120 ms for 10m (ARCHITECT §11.1)."
+          runbook_url: "docs/observability.md#searchlatencyp99high"
+
+      - alert: ProfileVectorDimensionInvalid
+        expr: profile_vector_dimension != 1024
+        for: 10m
+        labels:
+          severity: warning
+          owner: personalization
+          component: personalization
+        annotations:
+          summary: "Profile vectors do not have dimension 1024"
+          description: "profile_vector_dimension differs from the bge-m3 dimension (1024) for 10m."
+          runbook_url: "docs/observability.md#profilevectordimensioninvalid"
+
+      - alert: RateLimiterFailOpenSpike
+        expr: increase(rate_limiter_failures_total{outcome="fail_open"}[10m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          owner: api
+          component: rate_limit
+        annotations:
+          summary: "Redis rate limiter failures are spiking"
+          description: "More than 10 fail_open events in 10m; Redis may be unavailable."
+          runbook_url: "docs/observability.md#ratelimiterfailopenspike"

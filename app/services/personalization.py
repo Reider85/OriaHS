@@ -229,7 +229,7 @@ class PersonalizationService:
         await increment_click_count(self._session, user_id)
 
         # Emit metrics and log update for observability
-        metrics.profile_vector_updates_total.labels(tenant_id=str(tenant_id)).inc()
+        metrics.profile_vector_updates_total.inc()
         logger.info(
             "Profile updated",
             extra={
@@ -275,13 +275,11 @@ class PersonalizationService:
             )
             return fused_hits
 
-        # Emit personalized search metric
-        metrics.personalized_searches_total.labels(
-            tenant_id=str(tenant_id), cold_start="false"
-        ).inc()
+        # Emit personalized search metric (PS-18: bounded labels only)
+        metrics.personalized_searches_total.labels(cold_start="false").inc()
 
         # Track profile vector dimension (should always be 1024)
-        metrics.profile_vector_dimension.labels(tenant_id=str(tenant_id)).set(len(profile_vector))
+        metrics.profile_vector_dimension.set(len(profile_vector))
 
         personalized = []
         for doc_id, fused_score in fused_hits:
@@ -400,7 +398,9 @@ class PersonalizationService:
                 and context_profile.click_count > 0
             ):
                 # Context profile exists and has clicks → use it
-                metrics.contextual_profile_used_total.labels(context_key=context_key).inc()
+                metrics.contextual_profile_used_total.labels(
+                    context_type=metrics.context_type_label(context_key)
+                ).inc()
                 return ProfileInfo(
                     vector=np.array(context_profile.profile_vector, dtype=np.float32),
                     profile_version=context_profile.profile_version,
@@ -498,7 +498,7 @@ class PersonalizationService:
             await upsert_profile(self._session, user_id, context_key, clicked_vector.tolist())
 
         # Emit metrics and log update for observability
-        metrics.profile_vector_updates_total.labels(tenant_id=str(tenant_id)).inc()
+        metrics.profile_vector_updates_total.inc()
         logger.info(
             "Contextual profile updated",
             extra={

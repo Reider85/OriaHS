@@ -105,6 +105,7 @@ Key entry points:
 | `analitics/CRITICAL-PROMPTS.md` | Historical Critical phase (C-00..C-14); open only for bugfixes. |
 | `analitics/BUGFIXES-PROMPTS.md` | Post-review defect prompts. |
 | `analitics/ROADMAP.md` | Phase / NFR targets; cross-check with BACKLOG. |
+| `docs/observability.md` | PS-18 metric/label policy, alert rules and thresholds, dashboards. |
 
 ## Conventions
 

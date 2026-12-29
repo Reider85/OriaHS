@@ -142,10 +142,10 @@ def test_dod_criteria_4_validation():
     metrics_text = """
 # HELP search_latency_ms End-to-end search latency in milliseconds
 # TYPE search_latency_ms histogram
-search_latency_ms_bucket{tenant_id="test",fusion="rrf",le="10"} 1
-search_latency_ms_bucket{tenant_id="test",fusion="rrf",le="25"} 2
-search_latency_ms_count{tenant_id="test",fusion="rrf"} 2
-search_latency_ms_sum{tenant_id="test",fusion="rrf"} 35
+search_latency_ms_bucket{fusion="rrf",le="10"} 1
+search_latency_ms_bucket{fusion="rrf",le="25"} 2
+search_latency_ms_count{fusion="rrf"} 2
+search_latency_ms_sum{fusion="rrf"} 35
 
 # HELP http_requests_total Total HTTP requests
 # TYPE http_requests_total counter

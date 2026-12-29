@@ -162,10 +162,8 @@ class TestABTestingService:
         assert hasattr(metrics, "ab_assignments_total")
         assert hasattr(metrics, "ab_significance_checked_total")
 
-        metrics.ab_assignments_total.labels(experiment_id="test_exp", variant="A").inc()
-        metrics.ab_significance_checked_total.labels(
-            experiment_id="test_exp", variant="A", result="significant"
-        ).inc()
+        metrics.ab_assignments_total.labels(variant="A").inc()
+        metrics.ab_significance_checked_total.labels(variant="A", result="significant").inc()
 
     async def test_experiment_queries_integration(self):
         """Service wires ABExperimentQueries(config) with config equality."""

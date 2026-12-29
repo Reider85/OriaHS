@@ -8,6 +8,12 @@ automatically — those are NOT declared here.
 
 Naming convention: ``_total`` suffix for counters, ``_bucket``/``_sum``/``_count``
 for histograms.  Grafana dashboards (P-16) reference these exact names.
+
+PS-18 label policy: Prometheus labels must come from small, bounded allowlists.
+``tenant_id``, ``user_id``, ``request_id``, ``query``, ``doc_id``, ``path``,
+``experiment_id`` and ``migration_id`` are forbidden as labels — per-tenant
+analytics lives in PostgreSQL (``tenant_search_stats``,
+``search_outbox_dead_digest``) and in structured logs with ``tenant_id``.
 """
 
 from collections.abc import Sequence
@@ -16,6 +22,45 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from prometheus_client import Counter, Gauge, Histogram
 
+# PS-18: labels that would create unbounded cardinality or leak PII into
+# Prometheus series. Enforced by tests/unit/test_metrics_test.py.
+FORBIDDEN_LABELS: frozenset[str] = frozenset(
+    {
+        "tenant_id",
+        "user_id",
+        "request_id",
+        "query",
+        "query_text",
+        "doc_id",
+        "path",
+        "experiment_id",
+        "migration_id",
+    }
+)
+
+# PS-18: bounded allowlists for labels whose values are normalized/derived
+# from user-supplied strings (instead of echoing raw identifiers).
+BOUNDED_LABEL_VALUES: dict[str, frozenset[str]] = {
+    "context_type": frozenset({"default", "time_of_day", "device", "session"}),
+    "dependency": frozenset({"postgres", "qdrant", "redis", "outbox_lag"}),
+}
+
+
+def context_type_label(context_key: str) -> str:
+    """Normalize a personalization ``context_key`` into a bounded label (PS-18).
+
+    Session keys embed an arbitrary ``session_id`` (``session:<id>``), so only
+    the context category is exported to Prometheus.
+    """
+    if context_key.startswith("time-of-day:"):
+        return "time_of_day"
+    if context_key.startswith("device:"):
+        return "device"
+    if context_key.startswith("session:"):
+        return "session"
+    return "default"
+
+
 # ---------------------------------------------------------------------------
 # Search latency — filled by SearchOrchestrator after every /search (P-11)
 # Buckets in milliseconds (ARCHITECT §11.1: p99 ≤ 120 ms target)
@@ -23,7 +68,7 @@ from prometheus_client import Counter, Gauge, Histogram
 search_latency_ms = Histogram(
     "search_latency_ms",
     "End-to-end search latency in milliseconds (lexical + vector + fusion).",
-    labelnames=["tenant_id", "fusion"],
+    labelnames=["fusion"],  # bounded: "rrf", "weighted"
     buckets=[10, 25, 50, 100, 150, 200, 300, 500, 1000, 2000],
 )
 
@@ -56,6 +101,18 @@ fusion_strategy_usage_total = Counter(
 index_lag_seconds = Gauge(
     "index_lag_seconds",
     "Seconds since the oldest pending/failed search_outbox row was created.",
+)
+
+# ---------------------------------------------------------------------------
+# Readiness probe status (PS-18) — updated by HealthChecker.run_all.
+# 0=ok, 1=degraded, 2=fail; dependency is a fixed 4-value allowlist.
+# /health/ready is excluded from http_requests_total by Instrumentator, so
+# this gauge is the scrapeable signal for postgres/qdrant/redis readiness.
+# ---------------------------------------------------------------------------
+readiness_check_status = Gauge(
+    "readiness_check_status",
+    "Last /health/ready probe status per dependency (0=ok, 1=degraded, 2=fail).",
+    labelnames=["dependency"],
 )
 
 # ---------------------------------------------------------------------------
@@ -254,7 +311,6 @@ search_degraded_total = Counter(
 search_partial_total = Counter(
     "search_partial_total",
     "Number of searches that returned partial results due to timeout",
-    ["tenant_id"],
 )
 
 # PR-13 asymmetric indexing metrics
@@ -273,11 +329,10 @@ vector_search_chunk_aggregation_total = Counter(
     "Total number of times max(score) aggregation was applied to collapse duplicate chunks per document.",
 )
 
-# Personalization metrics (PR-01)
+# Personalization metrics (PR-01, PS-18: bounded labels only)
 profile_vector_updates_total = Counter(
     "profile_vector_updates_total",
     "Total number of profile vector updates (EMA aggregation)",
-    ["tenant_id"],
 )
 profile_vector_update_errors_total = Counter(
     "profile_vector_update_errors_total",
@@ -287,12 +342,11 @@ profile_vector_update_errors_total = Counter(
 personalized_searches_total = Counter(
     "personalized_searches_total",
     "Total number of personalized searches",
-    ["tenant_id", "cold_start"],
+    ["cold_start"],  # "true", "false"
 )
 profile_vector_dimension = Gauge(
     "profile_vector_dimension",
     "Dimension of user profile vectors (should be 1024)",
-    ["tenant_id"],
 )
 
 # GDPR compliance (PS-06): unlabeled to keep cardinality bounded (PS-18)
@@ -301,16 +355,16 @@ gdpr_deletes_total = Counter(
     "Total GDPR profile resets (default + contextual profiles).",
 )
 
-# Contextual personalization metrics (PR-05)
+# Contextual personalization metrics (PR-05, PS-18): `context_type` is a
+# bounded category normalized by context_type_label(), never raw context_key.
 contextual_profile_used_total = Counter(
     "contextual_profile_used_total",
     "Total number of contextual profiles used for personalization",
-    ["tenant_id", "context_key"],
+    ["context_type"],
 )
 session_profiles_expired_total = Counter(
     "session_profiles_expired_total",
     "Total number of expired session profiles cleaned up",
-    ["tenant_id"],
 )
 
 # Profile update worker metrics (PS-05): bounded label sets only (PS-18)
@@ -435,14 +489,14 @@ ab_experiments_active = Gauge(
 
 ab_assignments_total = Counter(
     "ab_assignments_total",
-    "Total user assignments to experiment variants.",
-    labelnames=["experiment_id", "variant"],
+    "Total user assignments to experiment variants (PS-18: aggregated).",
+    labelnames=["variant"],
 )
 
 ab_significance_checked_total = Counter(
     "ab_significance_checked_total",
-    "Total statistical significance checks for experiments.",
-    labelnames=["experiment_id", "variant", "result"],
+    "Total statistical significance checks for experiments (PS-18: aggregated).",
+    labelnames=["variant", "result"],
 )
 
 # ---------------------------------------------------------------------------
@@ -488,26 +542,23 @@ adaptive_k_vector = Gauge(
 # ---------------------------------------------------------------------------
 migration_backfill_progress = Gauge(
     "migration_backfill_progress",
-    "Backfill progress as a percentage (0-100).",
-    labelnames=["migration_id"],
+    "Backfill progress in documents (latest migration; PS-18: no migration_id label).",
 )
 
 migration_backfill_speed = Gauge(
     "migration_backfill_speed",
-    "Backfill speed in documents per hour.",
-    labelnames=["migration_id"],
+    "Backfill speed in documents per hour (latest migration).",
 )
 
 migration_canary_similarity = Gauge(
     "migration_canary_similarity",
     "Canary reindex similarity scores.",
-    labelnames=["migration_id", "kind"],  # "avg", "min", "max"
+    labelnames=["kind"],  # "avg", "min", "max"
 )
 
 migration_snapshots_created_total = Counter(
     "migration_snapshots_created_total",
     "Total Qdrant snapshots created for migrations.",
-    labelnames=["collection"],
 )
 
 migration_rollbacks_total = Counter(
@@ -579,6 +630,7 @@ __all__ = [
     "embedding_cache_hits_total",
     "embedding_cache_requests_total",
     "index_lag_seconds",
+    "readiness_check_status",
     "outbox_pending_count",
     "qdrant_upsert_errors_total",
     "reconciler_batch_size",
@@ -701,18 +753,17 @@ class CountingSpanExporter(SpanExporter):
 # ---------------------------------------------------------------------------
 shadow_traffic_total = Counter(
     "shadow_traffic_total",
-    "Total number of shadow traffic executions",
-    ["treatment_strategy", "experiment_id"],
+    "Total number of shadow traffic executions (PS-18: aggregated).",
+    ["treatment_strategy"],
 )
 shadow_traffic_errors_total = Counter(
     "shadow_traffic_errors_total",
-    "Total number of shadow traffic errors",
-    ["reason", "experiment_id"],
+    "Total number of shadow traffic errors (PS-18: aggregated).",
+    ["reason"],
 )
 shadow_traffic_latency_ms = Histogram(
     "shadow_traffic_latency_ms",
     "Shadow traffic execution latency in milliseconds",
-    ["experiment_id"],
 )
 
 # Language identification metrics (PR-12)

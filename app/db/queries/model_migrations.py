@@ -183,15 +183,15 @@ async def update_backfill_progress(
     migration.backfill_processed = processed
     migration.backfill_total = total
 
-    # Update progress metric
-    migration_backfill_progress.labels(migration_id=str(migration_id)).set(processed)
+    # Update progress metric (PS-18: aggregated, no migration_id label)
+    migration_backfill_progress.set(processed)
 
     # Update speed metric if we have progress
     if processed > 0 and old_processed < processed:
         elapsed = (datetime.now() - migration.created_at).total_seconds()
         if elapsed > 0:
             speed = (processed - old_processed) / elapsed * 3600  # docs/hour
-            migration_backfill_speed.labels(migration_id=str(migration_id)).set(speed)
+            migration_backfill_speed.set(speed)
 
     await session.commit()
 
