@@ -16,6 +16,8 @@ from opentelemetry import trace
 
 from app.config import ChaosConfig
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 def _cache_hit_rate(prometheus_sample: Callable[..., float]) -> float:
     hits = prometheus_sample("embedding_cache_hits_total")

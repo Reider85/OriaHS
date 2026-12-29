@@ -17,6 +17,8 @@ from opentelemetry import trace
 
 from app.config import ChaosConfig
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 def _latest_trace(metrics_report_dir: Path) -> dict[str, Any]:
     files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)

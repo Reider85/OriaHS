@@ -25,6 +25,8 @@ from app.reranker.exceptions import RerankerTimeoutException
 from app.reranker.schemas import RerankCandidate, RerankResult
 from app.reranker.service import RerankerService
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 class _DelayedReranker:
     """Test double that sleeps ``delay_ms`` and then raises a rerank timeout."""

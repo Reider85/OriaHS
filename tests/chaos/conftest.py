@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import pytest
+import pytest_asyncio
 import redis.asyncio as aioredis
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -154,7 +155,7 @@ def metrics_report_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tmp_path_factory.mktemp("chaos_metrics")
 
 
-@pytest.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def client(
     app: FastAPI,
     metrics_report_dir: Path,
@@ -179,7 +180,7 @@ async def client(
             exporter.shutdown()
 
 
-@pytest.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def redis_client(chaos_config: ChaosConfig) -> AsyncIterator[aioredis.Redis]:
     """Redis client bound to chaos config; cleans up chaos-owned keys."""
     client = aioredis.Redis(
@@ -253,7 +254,7 @@ def mock_query() -> dict[str, Any]:
     }
 
 
-@pytest.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def sample_documents(client: AsyncClient) -> list[dict[str, Any]]:
     """Seed two indexed documents via ``POST /index`` and wait for the reconciler."""
     docs = [
