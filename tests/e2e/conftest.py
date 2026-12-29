@@ -45,8 +45,8 @@ def _to_asyncpg_url(url: str) -> str:
 
 @pytest.fixture(scope="session")
 def pg_dsn():
-    """Disposable PostgreSQL 16 (same image as docker-compose)."""
-    with PostgresContainer("postgres:16-alpine") as pg:
+    """Disposable PostgreSQL 16 + pgvector (same image as docker-compose)."""
+    with PostgresContainer("pgvector/pgvector:pg16") as pg:
         yield _to_asyncpg_url(pg.get_connection_url())
 
 
@@ -68,6 +68,7 @@ def qdrant_address():
 
 async def _seed_embedding_model(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.run_sync(Base.metadata.create_all)
         await conn.execute(
