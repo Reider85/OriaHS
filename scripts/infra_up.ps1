@@ -200,9 +200,9 @@ function Start-Containers {
 
     $services = @("postgres", "qdrant", "redis", "prometheus", "grafana")
     if ($script:WithApp) {
-        $services += @("api", "reconciler", "digest", "profile-worker")
+        $services += @("api", "reconciler", "digest", "profile-worker", "scheduler")
     } else {
-        Write-Status "INFO" "-NoApp: skipping api, reconciler, digest, profile-worker"
+        Write-Status "INFO" "-NoApp: skipping api, reconciler, digest, profile-worker, scheduler"
     }
 
     # one-shot jobs (migrate / init-qdrant) исключены намеренно: они

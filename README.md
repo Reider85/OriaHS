@@ -346,11 +346,35 @@ for upgrade, uninstall and security details.
 | Profile | Services | When to use |
 |---|---|---|
 | — (default) | `postgres`, `qdrant`, `redis`, `prometheus`, `grafana`, `migrate`, `init-qdrant` | infrastructure and one-shot jobs |
-| `app` | `api`, `reconciler`, `digest` | full stack (default in `infra_up.sh`) |
+| `app` | `api`, `reconciler`, `digest`, `profile-worker`, `scheduler` | full stack (default in `infra_up.sh`) |
 | `tools` | `seed-eval` | loading the eval corpus for C-07 |
 | `nightly` | `nightly-eval` | nightly offline eval (C-07), one-shot job |
 
-`reconciler` and `digest` are separate processes (`python -m app.reconciler.worker` / `python -m app.reconciler.digest`): Qdrant is populated by the outbox reconciler, not by the API.
+`reconciler`, `digest`, `profile-worker` and `scheduler` are separate processes (`python -m app.reconciler.worker`, `python -m app.reconciler.digest`, `python -m app.services.profile_worker`, `python -m app.workers.scheduler`): Qdrant is populated by the outbox reconciler, not by the API.
+
+### ⏰ Maintenance scheduler (PS-17)
+
+Сервис `scheduler` (профиль `app`, `restart: unless-stopped`) работает внутри того же образа, что и API, и запускает плановые задачи по UTC-расписанию из `SchedulerConfig` (`SCHEDULER_*` в `.env`). Перед каждой задачей берётся сессионный `pg_try_advisory_lock` с фиксированным ключом задачи — при репликах и рестартах параллельное выполнение исключено; все задачи идемпотентны. Ошибки логируются и метрикуются, но не останавливают процесс; `SIGTERM` дожидается завершения активной задачи.
+
+| Задача | Расписание (UTC) | Env | Что делает |
+|---|---|---|---|
+| `partition_management` | `0 1 * * *` (01:00) | `SCHEDULER_PARTITION_MANAGEMENT_CRON` | создаёт daily-партиции на `SEARCH_EVENTS_PARTITION_AHEAD_DAYS` вперёд; архивирует старые в S3 Parquet и дропает **только после успешной архивации** |
+| `expire_session_profiles` | `0 * * * *` (ежечасно) | `SCHEDULER_EXPIRE_SESSION_PROFILES_CRON` | удаляет session-профили старше 24 ч |
+| `update_tenant_stats` | `30 1 * * *` (01:30) | `SCHEDULER_UPDATE_TENANT_STATS_CRON` | пересчитывает `doc_count` в `tenant_search_stats` (Adaptive K) |
+| `nightly_eval` | `0 2 * * *` (02:00) | `EVAL_CRON` / `SCHEDULER_NIGHTLY_EVAL_CRON` | `python -m app.eval` (оффлайн-оценка качества) |
+
+`partition_management`, `expire_session_profiles` и `update_tenant_stats` additionally run once on startup (идемпотентно); `nightly_eval` — только по расписанию. **Миграции, `init-qdrant` и `seed-eval_corpus` в планировщик не входят** (выполняются вручную / при развёртывании).
+
+Метрики планировщика: `scheduler_job_runs_total{job,status}` (`success`/`error`/`skipped`), `scheduler_job_duration_seconds{job}`, `scheduler_job_last_success_timestamp{job}`. Экспонируются на `SCHEDULER_METRICS_PORT` (по умолчанию `8004`, внутри сети compose, защищён `METRICS_TOKEN`) и скрейпятся Prometheus задачей `oriahs-scheduler`.
+
+Ручной запуск задач (без ожидания расписания):
+```bash
+docker compose exec scheduler python scripts/run_partition_management.py
+docker compose exec scheduler python scripts/expire_session_profiles.py
+docker compose exec scheduler python scripts/update_tenant_stats.py
+docker compose --profile nightly run --rm nightly-eval
+```
+Пример манифестов для k8s CronJob (с тем же advisory lock): `docs/maintenance_scheduler.md`.
 
 ---
 
@@ -658,6 +682,7 @@ uv run pytest                               # unit + integration + e2e
 │   ├── services/                # personalization, ab_testing, migration,
 │   │                            # shadow_traffic
 │   ├── eval/                    # nightly-eval (C-07)
+│   ├── workers/                 # maintenance scheduler + advisory locks (PS-17)
 │   ├── reconciler/              # outbox worker + dead-letter digest
 │   ├── observability/           # metrics, tracing (OTel)
 │   └── db/                      # session, models
@@ -671,7 +696,7 @@ uv run pytest                               # unit + integration + e2e
 ├── tests/                       # unit / integration / e2e / contract / chaos
 ├── .github/workflows/           # CI (chaos weekly)
 ├── docker-compose.yml           # postgres + qdrant + redis + prometheus + grafana + app
-├── Dockerfile                   # shared image for api/reconciler/digest/jobs
+├── Dockerfile                   # shared image for api/workers/jobs
 ├── qdrant_collections.yaml      # documents collection config (ARCHITECT §17.1)
 ├── pyproject.toml               # dependencies (uv)
 ├── .env.example                 # all env variables with examples

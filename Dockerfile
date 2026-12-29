@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # Образ приложения OriaHS — общий для всех процессов стека:
-#   api, reconciler, digest (различаются только `command` в docker-compose.yml)
+#   api, reconciler, digest, profile-worker, scheduler (только `command` в compose)
 #   migrate, init-qdrant, seed-eval, nightly-eval (one-shot jobs)
 #
 # Путь /app в builder и runtime совпадает намеренно: `uv sync` ставит проект

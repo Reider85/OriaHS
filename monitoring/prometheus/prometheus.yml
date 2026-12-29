@@ -30,6 +30,19 @@ scrape_configs:
         labels:
           service: api
 
+  # PS-17: maintenance scheduler (/metrics на SCHEDULER_METRICS_PORT,
+  # защищён тем же METRICS_TOKEN). Метрики: scheduler_job_runs_total,
+  # scheduler_job_duration_seconds, scheduler_job_last_success_timestamp.
+  - job_name: oriahs-scheduler
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: ${METRICS_TOKEN:-}
+    static_configs:
+      - targets: ["scheduler:${SCHEDULER_METRICS_PORT:-8004}"]
+        labels:
+          service: scheduler
+
   # Qdrant отдаёт Prometheus-метрики на том же HTTP-порту, что и REST API.
   - job_name: qdrant
     metrics_path: /metrics

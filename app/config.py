@@ -183,6 +183,31 @@ class EvalConfig(BaseSettings):
     block_release: bool = Field(True)
 
 
+class SchedulerConfig(BaseSettings):
+    """Periodic maintenance schedules (PS-17).
+
+    All cron expressions are 5-field UTC schedules parsed by
+    ``app.workers.cron``; no external scheduler framework or host cron needed.
+    Distributed execution is guarded by PostgreSQL advisory locks.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="SCHEDULER_", env_file=".env", extra="ignore")
+
+    enabled: bool = True
+    poll_seconds: float = Field(default=30.0, gt=0.0)
+    metrics_port: int = Field(default=8004, ge=1, le=65535)
+    # Fixed int32 namespace for pg_try_advisory_lock(namespace, job_key).
+    lock_namespace: int = Field(default=0x4F5249, ge=0, le=2_147_483_647)
+    job_timeout_seconds: float = Field(default=3600.0, gt=0.0)
+    shutdown_timeout_seconds: float = Field(default=60.0, gt=0.0)
+
+    partition_management_cron: str = "0 1 * * *"
+    expire_session_profiles_cron: str = "0 * * * *"
+    update_tenant_stats_cron: str = "30 1 * * *"
+    # None => fall back to EvalConfig.cron (02:00 UTC by default).
+    nightly_eval_cron: str | None = None
+
+
 class PushdownConfig(BaseSettings):
     """Push-down filter settings (ARCHITECT §8.2, §17.2)."""
 
@@ -631,6 +656,7 @@ class AppConfig(BaseSettings):
     reranker: Annotated[RerankerConfig, Field(default_factory=RerankerConfig)]
     circuit_breaker: Annotated[CircuitBreakerConfig, Field(default_factory=CircuitBreakerConfig)]
     eval: Annotated[EvalConfig, Field(default_factory=EvalConfig)]
+    scheduler: Annotated[SchedulerConfig, Field(default_factory=SchedulerConfig)]
     pushdown: Annotated[PushdownConfig, Field(default_factory=PushdownConfig)]
     throttle: Annotated[ThrottleConfig, Field(default_factory=ThrottleConfig)]
 

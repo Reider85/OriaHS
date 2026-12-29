@@ -550,6 +550,28 @@ chaos_last_run_timestamp = Gauge(
     "Unix timestamp of the last chaos engineering weekly run.",
 )
 
+# ---------------------------------------------------------------------------
+# Maintenance scheduler (PS-17) — job label comes from a fixed allowlist
+# ---------------------------------------------------------------------------
+scheduler_job_runs_total = Counter(
+    "scheduler_job_runs_total",
+    "Total scheduler job executions by outcome.",
+    labelnames=["job", "status"],  # status: success, error, skipped
+)
+
+scheduler_job_duration_seconds = Histogram(
+    "scheduler_job_duration_seconds",
+    "Duration of scheduler job executions in seconds.",
+    labelnames=["job"],
+    buckets=[0.1, 0.5, 1, 5, 15, 60, 300, 600, 1800, 3600],
+)
+
+scheduler_job_last_success_timestamp = Gauge(
+    "scheduler_job_last_success_timestamp",
+    "Unix timestamp of the last successful run of each scheduler job.",
+    labelnames=["job"],
+)
+
 
 __all__ = [
     "dead_letter_count",
@@ -630,6 +652,10 @@ __all__ = [
     "chaos_scenarios_passed_total",
     "chaos_scenarios_failed_total",
     "chaos_last_run_timestamp",
+    # Maintenance scheduler (PS-17)
+    "scheduler_job_runs_total",
+    "scheduler_job_duration_seconds",
+    "scheduler_job_last_success_timestamp",
 ]
 
 

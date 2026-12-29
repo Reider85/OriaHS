@@ -70,45 +70,54 @@ async def archive_and_drop_expired(
     return archived_count, dropped_count, failed_count
 
 
+async def run_partition_management(*, today: datetime | None = None) -> tuple[int, int, int]:
+    """Create future partitions, archive expired ones, then drop archived ones.
+
+    Returns ``(archived_count, dropped_count, failed_count)``. Safe to call
+    from the in-process scheduler (PS-17) as well as from the CLI — no
+    ``sys.exit`` here so a failure never kills the scheduler process.
+    """
+    logger.info("Starting partition management")
+    config = settings.search_events
+    queries = SearchEventQueries(config)
+    today = (today or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    async with async_session_factory() as session:
+        # Step 1: Ensure partitions exist for the next N days
+        logger.info("Ensuring partitions for next %d days", config.partition_ahead_days)
+        for i in range(config.partition_ahead_days):
+            partition_date = today + timedelta(days=i)
+            partition_name = await queries.create_daily_partition(session, partition_date)
+            logger.debug("Ensured partition %s", partition_name)
+        await session.commit()
+
+        # Step 2: Archive and drop partitions older than retention_days
+        logger.info("Archiving partitions older than %d days", config.retention_days)
+        archived_count, dropped_count, failed_count = await archive_and_drop_expired(
+            queries,
+            session,
+            s3_bucket=config.s3_bucket,
+            retention_days=config.retention_days,
+            today=today,
+        )
+
+    logger.info(
+        "Partition management complete: %d archived, %d dropped, %d failed",
+        archived_count,
+        dropped_count,
+        failed_count,
+    )
+    return archived_count, dropped_count, failed_count
+
+
 async def main() -> None:
-    """Run partition management: create ahead, archive old, drop old."""
+    """CLI entry point for daily partition management."""
     setup_logging(level=settings.observability.log_level)
     settings.search_events.validate_prod(environment=settings.environment)
 
     try:
-        logger.info("Starting partition management")
-        config = settings.search_events
-        queries = SearchEventQueries(config)
-
-        async with async_session_factory() as session:
-            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-
-            # Step 1: Ensure partitions exist for the next N days
-            logger.info("Ensuring partitions for next %d days", config.partition_ahead_days)
-            for i in range(config.partition_ahead_days):
-                partition_date = today + timedelta(days=i)
-                partition_name = await queries.create_daily_partition(session, partition_date)
-                logger.debug("Ensured partition %s", partition_name)
-            await session.commit()
-
-            # Step 2: Archive and drop partitions older than retention_days
-            logger.info("Archiving partitions older than %d days", config.retention_days)
-            archived_count, dropped_count, failed_count = await archive_and_drop_expired(
-                queries,
-                session,
-                s3_bucket=config.s3_bucket,
-                retention_days=config.retention_days,
-                today=today,
-            )
-
-        logger.info(
-            "Partition management complete: %d archived, %d dropped, %d failed",
-            archived_count,
-            dropped_count,
-            failed_count,
-        )
+        _, _, failed_count = await run_partition_management()
         sys.exit(2 if failed_count else 0)
-
     except SystemExit:
         raise
     except Exception:

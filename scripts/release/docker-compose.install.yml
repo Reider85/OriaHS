@@ -64,6 +64,14 @@ x-app-base: &app-base
     CIRCUIT_BREAKER_COOLDOWN_SECONDS: ${CIRCUIT_BREAKER_COOLDOWN_SECONDS:-60}
     EVAL_DATASET_PATH: ${EVAL_DATASET_PATH:-eval/datasets/baseline_v1.jsonl}
     EVAL_BASELINES_DIR: ${EVAL_BASELINES_DIR:-eval/baselines/}
+    EVAL_CRON: ${EVAL_CRON:-0 2 * * *}
+    # PS-17: maintenance scheduler (UTC cron expressions + metrics endpoint).
+    SCHEDULER_METRICS_PORT: ${SCHEDULER_METRICS_PORT:-8004}
+    SCHEDULER_JOB_TIMEOUT_SECONDS: ${SCHEDULER_JOB_TIMEOUT_SECONDS:-3600}
+    SCHEDULER_SHUTDOWN_TIMEOUT_SECONDS: ${SCHEDULER_SHUTDOWN_TIMEOUT_SECONDS:-60}
+    SCHEDULER_PARTITION_MANAGEMENT_CRON: ${SCHEDULER_PARTITION_MANAGEMENT_CRON:-0 1 * * *}
+    SCHEDULER_EXPIRE_SESSION_PROFILES_CRON: ${SCHEDULER_EXPIRE_SESSION_PROFILES_CRON:-0 * * * *}
+    SCHEDULER_UPDATE_TENANT_STATS_CRON: ${SCHEDULER_UPDATE_TENANT_STATS_CRON:-30 1 * * *}
     PUSHDOWN_SELECTIVITY_THRESHOLD: ${PUSHDOWN_SELECTIVITY_THRESHOLD:-0.1}
     PUSHDOWN_MAX_CANDIDATE_IDS: ${PUSHDOWN_MAX_CANDIDATE_IDS:-5000}
     THROTTLE_PENDING_WARN_THRESHOLD: ${THROTTLE_PENDING_WARN_THRESHOLD:-50000}
@@ -225,6 +233,21 @@ services:
     command: ["python", "-m", "app.services.profile_worker"]
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # PS-17: periodic maintenance scheduler (advisory locks in PG).
+  scheduler:
+    <<: *app-base
+    container_name: oriahs-scheduler
+    profiles: ["app"]
+    command: ["python", "-m", "app.workers.scheduler"]
+    stop_grace_period: ${SCHEDULER_SHUTDOWN_TIMEOUT_SECONDS:-60}s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
         condition: service_healthy
       redis:
         condition: service_healthy
