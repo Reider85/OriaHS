@@ -33,17 +33,8 @@ UPGRADE=false
 REGENERATE_SECRETS=false
 REPO=""
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
-[[ -t 1 ]] || { RED=""; GREEN=""; YELLOW=""; BLUE=""; NC=""; }
-
 status() {
-    local kind="$1" message="$2" color="$BLUE"
-    case "$kind" in
-        PASS) color="$GREEN" ;;
-        FAIL) color="$RED" ;;
-        WARN) color="$YELLOW" ;;
-    esac
-    printf '[%s] %s\n' "$kind" "$message"
+    printf '[%s] %s\n' "$1" "$2"
 }
 
 die() { status "FAIL" "$2"; exit "${1:-1}"; }
@@ -169,7 +160,7 @@ env_value() {
 }
 
 resolve_release() {
-    local label url body html_url tag asset_base
+    local label url body html_url tag
     if [[ -z "$VERSION" || "$VERSION" == "latest" ]]; then
         label="latest stable release"
         url="${API_BASE}/repos/${REPO}/releases/latest"
@@ -213,7 +204,9 @@ print_plan() {
     done
     status "DRY-RUN" "Download SHA256SUMS from ${ASSET_BASE}/SHA256SUMS"
     status "DRY-RUN" "Verify SHA-256 for: docker-compose.yml, qdrant_collections.yaml, env.example"
-    status "DRY-RUN" "Generate secrets in .env (values hidden): $(IFS=,; echo "${SECRET_KEYS[*]}")"
+    local secrets_list=""
+    printf -v secrets_list '%s, ' "${SECRET_KEYS[@]}"
+    status "DRY-RUN" "Generate secrets in .env (values hidden): ${secrets_list%, }"
     status "DRY-RUN" ".env permissions: 0600"
     status "DRY-RUN" "docker compose --project-directory ${TARGET_DIR} -f docker-compose.yml --profile app pull"
     status "DRY-RUN" "docker compose --project-directory ${TARGET_DIR} -f docker-compose.yml --profile app up -d"
@@ -228,7 +221,7 @@ preflight() {
     status "STEP" "Preflight: Docker + Docker Compose v2"
     if [[ "$DRY_RUN" == true ]]; then
         if ! command -v docker >/dev/null 2>&1; then
-            status "WARN" "docker not found — a real install would stop here"
+            status "WARN" "docker not found - a real install would stop here"
         fi
         return 0
     fi
@@ -357,7 +350,7 @@ generate_env() {
 
     chmod 600 "$tmp" 2>/dev/null || status "WARN" "could not chmod 600 .env; set permissions manually"
     mv "$tmp" "$TARGET_DIR/.env"
-    status "PASS" ".env ready (generated: ${generated:-none — existing secrets kept})"
+    status "PASS" ".env ready (generated: ${generated:-none - existing secrets kept})"
 }
 
 dc() {
@@ -374,7 +367,7 @@ http_ready() {
 }
 
 initialize_stack() {
-    local deadline pg_user pg_db listed created admin_key
+    local deadline pg_user pg_db listed created
     status "STEP" "Pulling and starting the stack (docker compose --profile app up -d)"
     dc pull || die 1 "docker compose pull failed"
     dc up -d --remove-orphans || die 1 "docker compose up failed"
@@ -423,7 +416,7 @@ initialize_stack() {
 main() {
     resolve_release
     APP_IMAGE="${IMAGE:-ghcr.io/$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]')/oriahs:${REL_VERSION}}"
-    status "INFO" "OriaHS installer — version ${REL_VERSION}, repo ${REPO}, dir ${TARGET_DIR}, non-interactive: ${NON_INTERACTIVE}"
+    status "INFO" "OriaHS installer - version ${REL_VERSION}, repo ${REPO}, dir ${TARGET_DIR}, non-interactive: ${NON_INTERACTIVE}"
 
     if [[ "$DRY_RUN" == true ]]; then
         SUMS_TEXT="$(http_get "${ASSET_BASE}/SHA256SUMS")"

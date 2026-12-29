@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-file OriaHS installer (PS-15) — Python 3.11+, standard library only.
+"""One-file OriaHS installer (PS-15) - Python 3.11+, standard library only.
 
 Downloads pinned artifacts from a GitHub Release, verifies SHA-256 checksums,
 generates random secrets in ``.env``, and boots the GHCR stack with Docker
@@ -13,9 +13,9 @@ Usage:
                       [--repo Reider85/OriaHS]
 
 Exit codes:
-    0 — success (or dry-run plan printed)
-    1 — runtime error (download, checksum, docker, readiness)
-    2 — invalid arguments or unmet preflight
+    0 - success (or dry-run plan printed)
+    1 - runtime error (download, checksum, docker, readiness)
+    2 - invalid arguments or unmet preflight
 """
 
 from __future__ import annotations
@@ -379,7 +379,7 @@ def preflight(dry_run: bool) -> None:
     status("STEP", "Preflight: Docker + Docker Compose v2")
     if dry_run:
         if not shutil.which("docker"):
-            status("WARN", "docker not found — a real install would stop here")
+            status("WARN", "docker not found - a real install would stop here")
         return
     if not shutil.which("docker"):
         raise InstallerError("docker is not installed (https://docs.docker.com/get-docker/)", 2)
@@ -590,7 +590,7 @@ def main(argv: list[str] | None = None) -> int:
 
         status(
             "INFO",
-            f"OriaHS installer — version {release.version}, repo {repo}, dir {target_dir}, "
+            f"OriaHS installer - version {release.version}, repo {repo}, dir {target_dir}, "
             f"non-interactive: {args.non_interactive}",
         )
         if args.dry_run:
@@ -615,7 +615,7 @@ def main(argv: list[str] | None = None) -> int:
         write_env(target_dir / ".env", env_text)
         status(
             "PASS",
-            f".env ready (generated: {', '.join(generated) or 'none — existing secrets kept'})",
+            f".env ready (generated: {', '.join(generated) or 'none - existing secrets kept'})",
         )
 
         if args.no_start:

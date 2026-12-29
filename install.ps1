@@ -3,7 +3,7 @@
     One-file OriaHS installer for Windows (PowerShell 5.1+ / 7).
 
 .DESCRIPTION
-    PS-15: parity with install.py / install.sh — same flags, steps, status
+    PS-15: parity with install.py / install.sh - same flags, steps, status
     lines and exit codes (0 success, 1 runtime error, 2 usage/preflight error).
     Downloads verified release artifacts, generates random secrets in .env and
     boots the GHCR stack via Docker Compose v2.
@@ -118,8 +118,15 @@ function Invoke-HttpGet {
     try {
         if ($Raw) {
             $response = Invoke-WebRequest -Uri $Url -Headers $headers -UseBasicParsing -TimeoutSec 30
-            Assert-SecureUrl $response.BaseResponse.ResponseUri.AbsoluteUri
-            return $response.Content
+            # PS 7: BaseResponse is HttpResponseMessage (RequestMessage.RequestUri);
+            # PS 5.1: BaseResponse is HttpWebResponse (ResponseUri). Check final URL
+            # after redirects so an HTTPS -> HTTP downgrade is rejected.
+            $finalUrl = $response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri
+            if (-not $finalUrl) { $finalUrl = $response.BaseResponse.ResponseUri.AbsoluteUri }
+            Assert-SecureUrl $finalUrl
+            # PS 5.1 returns byte[] for application/octet-stream; PS 7 returns string.
+            if ($response.Content -is [byte[]]) { return [Text.Encoding]::UTF8.GetString($response.Content) }
+            return [string]$response.Content
         }
         $response = Invoke-RestMethod -Uri $Url -Headers $headers -UseBasicParsing -TimeoutSec 30
         return $response
@@ -227,7 +234,7 @@ function Invoke-Preflight {
     Write-Status "STEP" "Preflight: Docker + Docker Compose v2"
     if ($DryRun) {
         if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-            Write-Status "WARN" "docker not found — a real install would stop here"
+            Write-Status "WARN" "docker not found - a real install would stop here"
         }
         return
     }
@@ -357,7 +364,7 @@ function New-EnvFile {
     $envPath = Join-Path $TargetDir ".env"
     [System.IO.File]::WriteAllText($envPath, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
     Restrict-EnvPermissions $envPath
-    $generatedText = if ($secrets.Generated.Count -gt 0) { $secrets.Generated -join ', ' } else { "none — existing secrets kept" }
+    $generatedText = if ($secrets.Generated.Count -gt 0) { $secrets.Generated -join ', ' } else { "none - existing secrets kept" }
     Write-Status "PASS" ".env ready (generated: $generatedText)"
 }
 
@@ -427,7 +434,7 @@ function Invoke-Main {
     Resolve-Release
     $ownerLower = ($script:RepoValue -split '/', 2)[0].ToLowerInvariant()
     $script:AppImage = if ($Image) { $Image } else { "ghcr.io/${ownerLower}/oriahs:$script:RelVersion" }
-    Write-Status "INFO" "OriaHS installer — version $script:RelVersion, repo $script:RepoValue, dir $TargetDir, non-interactive: $NonInteractive"
+    Write-Status "INFO" "OriaHS installer - version $script:RelVersion, repo $script:RepoValue, dir $TargetDir, non-interactive: $NonInteractive"
 
     if ($DryRun) {
         $sums = Invoke-HttpGet "$script:AssetBase/SHA256SUMS" -Raw
