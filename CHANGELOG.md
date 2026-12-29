@@ -68,6 +68,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   `/search/click` producer with a shared test-only Redis Stream fixture.
   Added regression guards for Alembic `server_default` expressions, revision ID
   length and the nightly job env isolation (`tests/unit/test_ci_guards_test.py`).
+- Partition management: `SearchEventQueries.list_partitions` now reads
+  `relpartbound` from child partitions instead of the parent (whose bound is
+  `NULL`), and accepts timestamped literal bounds.
+- E2E/chaos test fixtures: e2e PostgreSQL testcontainer uses
+  `pgvector/pgvector:pg16` with the `vector` extension; chaos tests share a
+  session event loop with their session-scoped async fixtures.
 
 ## [0.1.0] - 2026-12-27
 
