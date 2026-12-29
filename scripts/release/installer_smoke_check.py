@@ -35,6 +35,17 @@ PARITY_LINES = (
 )
 
 
+def fail(message: str, detail: str = "") -> int:
+    """Report a failure to the log and to GitHub Actions annotations."""
+    print(message)
+    if detail:
+        print(detail)
+    summary = (message + ("\n" + detail if detail else "")).replace("%", "%25")
+    summary = summary.replace("\r", "").replace("\n", "%0A")
+    print(f"::error::{summary}")
+    return 1
+
+
 def start_fixture(root: Path, repo: str, version: str) -> tuple[str, ThreadingHTTPServer]:
     assets, metadata = build_assets(root, repo, version)
     api_path = f"/repos/{repo}/releases/latest"
@@ -107,31 +118,27 @@ def main() -> int:
                 cmd = [*command, "--dir" if name != "ps1" else "-Dir", str(target)]
                 result = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
                 if result.returncode != 0:
-                    print(
-                        f"[FAIL] {name} exited {result.returncode}\n{result.stdout}\n{result.stderr}"
+                    return fail(
+                        f"[FAIL] {name} exited {result.returncode}",
+                        f"{result.stdout}\n{result.stderr}",
                     )
-                    return 1
                 if target.exists():
-                    print(f"[FAIL] {name} created files during --dry-run")
-                    return 1
+                    return fail(f"[FAIL] {name} created files during --dry-run")
                 for expected in PARITY_LINES:
                     if expected not in result.stdout:
-                        print(f"[FAIL] {name} output missing {expected!r}\n{result.stdout}")
-                        return 1
+                        return fail(f"[FAIL] {name} output missing {expected!r}", result.stdout)
                 outputs[name] = result.stdout
                 print(f"[PASS] {name} dry-run parity OK")
 
         if args.expect not in outputs:
-            print(f"[FAIL] expected installer {args.expect!r} was not executed")
-            return 1
+            return fail(f"[FAIL] expected installer {args.expect!r} was not executed")
         if len(outputs) > 1:
             reference = next(iter(outputs.values()))
             for name, output in outputs.items():
                 dry_lines = [line for line in output.splitlines() if "[DRY-RUN]" in line]
                 ref_lines = [line for line in reference.splitlines() if "[DRY-RUN]" in line]
                 if len(dry_lines) != len(ref_lines):
-                    print(f"[FAIL] {name} dry-run line count differs from parity baseline")
-                    return 1
+                    return fail(f"[FAIL] {name} dry-run line count differs from parity baseline")
         return 0
     finally:
         server.shutdown()
