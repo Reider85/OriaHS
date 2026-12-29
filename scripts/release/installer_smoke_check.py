@@ -46,6 +46,35 @@ def fail(message: str, detail: str = "") -> int:
     return 1
 
 
+def find_bash() -> str | None:
+    """Find a working bash, skipping the Windows WSL launcher (System32\\bash.exe)."""
+    candidates = [shutil.which("bash")]
+    if os.name == "nt":
+        candidates.extend(
+            str(Path(directory) / "bash.exe")
+            for directory in os.environ.get("PATH", "").split(os.pathsep)
+            if directory
+        )
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            probe = subprocess.run(
+                [candidate, "-c", "echo ok"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0 and probe.stdout.strip() == "ok":
+            return candidate
+    return None
+
+
 def start_fixture(root: Path, repo: str, version: str) -> tuple[str, ThreadingHTTPServer]:
     assets, metadata = build_assets(root, repo, version)
     api_path = f"/repos/{repo}/releases/latest"
@@ -91,9 +120,14 @@ def main() -> int:
     env["ORIAHS_DOWNLOAD_BASE"] = base_url
     env["ORIAHS_REPO"] = args.repo
 
+    bash = find_bash()
     commands: list[tuple[str, list[str]]] = [
         ("py", [sys.executable, str(ROOT / "install.py"), "--dry-run", "--api-port", "8123"]),
-        ("sh", ["bash", str(ROOT / "install.sh"), "--dry-run", "--api-port", "8123"]),
+        *(
+            [("sh", [bash, str(ROOT / "install.sh"), "--dry-run", "--api-port", "8123"])]
+            if bash
+            else []
+        ),
         (
             "ps1",
             [
@@ -111,8 +145,8 @@ def main() -> int:
         outputs: dict[str, str] = {}
         with tempfile.TemporaryDirectory(prefix="oriahs-installer-smoke-") as tmp:
             for name, command in commands:
-                if shutil.which(command[0]) is None:
-                    print(f"[SKIP] {name}: {command[0]} is not installed")
+                if command[0] is None or shutil.which(command[0]) is None:
+                    print(f"[SKIP] {name}: no usable {'bash' if name == 'sh' else command[0]}")
                     continue
                 target = Path(tmp) / name
                 cmd = [*command, "--dir" if name != "ps1" else "-Dir", str(target)]
