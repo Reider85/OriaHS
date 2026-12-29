@@ -223,7 +223,11 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis, admin_auth
 
 @pytest.fixture
 async def wired_app_with_qdrant(
-    engine: AsyncEngine, async_redis: aioredis.Redis, qdrant_service, admin_auth_context
+    engine: AsyncEngine,
+    async_redis: aioredis.Redis,
+    async_qdrant,
+    qdrant_service,
+    admin_auth_context,
 ):
     """FastAPI app wired to test infrastructure including Qdrant for DoD 3/5."""
     from app.api.auth import get_auth_context

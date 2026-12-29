@@ -306,14 +306,39 @@ async def sample_documents(client: AsyncClient) -> list[dict[str, Any]]:
         if body.get("wait_for_index_token"):
             tokens.append(body["wait_for_index_token"])
 
+    # Drive an in-process reconciler with the deterministic embedding stub:
+    # the compose reconciler may be rate-limited by HF Hub (HTTP 429) on CI,
+    # which would make seeding flaky even when PG/Qdrant/Redis are healthy.
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import async_session_factory
+
+    from app.embedding.service import EmbeddingService
+    from app.reconciler.worker import ReconcilerWorker
+    from app.services.qdrant import QdrantService
+
+    worker = ReconcilerWorker(
+        session_factory=async_session_factory,
+        qdrant_service=QdrantService(),
+        embedding_service=EmbeddingService(),
+    )
     deadline = time.monotonic() + 60
     for token in tokens:
         while time.monotonic() < deadline:
+            async with async_session_factory() as session:
+                await session.execute(
+                    text(
+                        "UPDATE search_outbox SET status = 'pending', next_retry_at = now(), "
+                        "attempts = 0 WHERE document_id = :doc_id AND status <> 'done'"
+                    ),
+                    {"doc_id": UUID(token)},
+                )
+                await session.commit()
+            await worker.run_once()
             status_response = await client.get(f"/index/status/{token}")
             assert status_response.status_code == 200, status_response.text
             if status_response.json()["status"] == "done":
                 break
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(0.5)
         else:
             pytest.skip(
                 "Chaos infra unavailable: reconciler did not index chaos documents "
