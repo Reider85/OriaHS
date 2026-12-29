@@ -192,8 +192,9 @@ class TestSearchEventQueries:
             ),
             SimpleNamespace(
                 partition_name="search_events_20241219",
-                bound_expr="FROM ('2024-12-19') TO ('2024-12-20')",
+                bound_expr="FROM ('2024-12-19 00:00:00+00') TO ('2024-12-20 00:00:00+00')",
             ),
+            SimpleNamespace(partition_name="search_events_default", bound_expr=None),
         ]
         mock_session.execute.return_value = mock_result
 

@@ -245,7 +245,7 @@ class SearchEventQueries(BaseQueries):
                 """
                 SELECT
                     p.relname as partition_name,
-                    pg_get_expr(c.relpartbound, c.oid) as bound_expr
+                    pg_get_expr(p.relpartbound, p.oid) as bound_expr
                 FROM pg_inherits i
                 JOIN pg_class p ON i.inhrelid = p.oid
                 JOIN pg_class c ON i.inhparent = c.oid
@@ -260,17 +260,13 @@ class SearchEventQueries(BaseQueries):
         for row in result.fetchall():
             partition_name = row.partition_name
 
-            # Extract upper bound from the bound expression
-            # Format: 'FROM (date) TO (date+1day)'
+            # Extract upper bound from the child partition's bound expression
+            # (the parent's relpartbound is NULL). PostgreSQL renders both
+            # `TO ('2024-12-21')` and `TO ('2024-12-21 00:00:00+00')`.
             bound_expr = row.bound_expr
-            if "TO (" in bound_expr:
-                # Extract date between TO ( and )
-                start = bound_expr.find("TO ('") + 5
-                end = bound_expr.find("')", start)
-                if start > 4 and end > start:
-                    date_str = bound_expr[start:end]
-                    upper_bound = datetime.strptime(date_str, "%Y-%m-%d")
-                    partitions.append((partition_name, upper_bound))
+            if bound_expr and (match := re.search(r"TO \('(\d{4}-\d{2}-\d{2})", bound_expr)):
+                upper_bound = datetime.strptime(match.group(1), "%Y-%m-%d")
+                partitions.append((partition_name, upper_bound))
 
         return partitions
 
