@@ -21,6 +21,8 @@ env:
   # Non-prod by design: chaos guard refuses prod; no secrets or .env printing.
   ENVIRONMENT: staging
   CHAOS_ENVIRONMENT: staging
+  # CI runners cannot reach dl.fbaipublicfiles.com (HTTP 403); use langdetect fallback.
+  LANGID_AUTO_DOWNLOAD: "false"
 
 jobs:
   unit:

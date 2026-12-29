@@ -11,7 +11,7 @@ import json
 import socket
 import subprocess
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -42,6 +42,7 @@ from app.search.qdrant_client import get_async_qdrant_client
 from app.services.ab_testing import ABTestingService
 from app.services.personalization import PersonalizationService
 from app.services.shadow_traffic import ShadowTrafficService
+from tests.ml_stub import patch_deterministic_embeddings
 
 CHAOS_TENANT_ID = UUID("00000000-0000-4000-8000-000000000009")
 CHAOS_KEY_PREFIX = "chaos:"
@@ -142,11 +143,12 @@ def chaos_infra_guard(chaos_config: ChaosConfig) -> None:
 
 
 @pytest.fixture(scope="session")
-def app(admin_auth_context: AuthContext) -> FastAPI:
-    """Create the real FastAPI app with admin auth override (PS-01)."""
+def app(admin_auth_context: AuthContext) -> Iterator[FastAPI]:
+    """Create the real FastAPI app with admin auth and CPU embedding stub (PS-01, PS-10)."""
     application = create_app()
     application.dependency_overrides[get_auth_context] = lambda: admin_auth_context
-    return application
+    with patch_deterministic_embeddings():
+        yield application
 
 
 @pytest.fixture(scope="session")
@@ -251,6 +253,7 @@ def mock_query() -> dict[str, Any]:
         "top_k": 10,
         "rerank": True,
         "explain": True,
+        "timeout_ms": 2000,
     }
 
 
@@ -307,18 +310,23 @@ def metrics_report_dir_for_test(metrics_report_dir: Path) -> Path:
 
 @pytest.fixture
 def chaos_metrics():
-    """Simple in-memory chaos metrics collector."""
+    """Callable in-memory chaos metrics collector with a ``get`` accessor.
+
+    Chaos scenarios call ``chaos_metrics(name, value[, labels])``; keeping a
+    ``get`` method on the callable also supports dict-style lookups.
+    """
     metrics: dict[str, float] = {}
 
-    def record_metric(name: str, value: float, labels: dict[str, str] | None = None) -> None:
-        key = f"{name}_{json.dumps(labels or {}, sort_keys=True)}"
-        metrics[key] = value
+    class _ChaosMetrics:
+        def __call__(self, name: str, value: float, labels: dict[str, str] | None = None) -> None:
+            key = f"{name}_{json.dumps(labels or {}, sort_keys=True)}"
+            metrics[key] = value
 
-    def get_metric(name: str, labels: dict[str, str] | None = None) -> float:
-        key = f"{name}_{json.dumps(labels or {}, sort_keys=True)}"
-        return metrics.get(key, 0.0)
+        def get(self, name: str, labels: dict[str, str] | None = None) -> float:
+            key = f"{name}_{json.dumps(labels or {}, sort_keys=True)}"
+            return metrics.get(key, 0.0)
 
-    return record_metric, get_metric
+    return _ChaosMetrics()
 
 
 @pytest.fixture

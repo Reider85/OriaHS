@@ -8,7 +8,8 @@ import asyncio
 import hashlib
 import time
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import httpx
@@ -33,6 +34,14 @@ from app.db.models import Base
 from app.db.queries.embedding_models import clear_default_model_cache
 from app.db.redis_client import get_redis_client
 from app.db.session import get_session
+from tests.ml_stub import patch_deterministic_embeddings
+
+
+@contextmanager
+def patch_qdrant_client(client: AsyncQdrantClient):
+    """Point the `/search` route (direct call, not a Depends) at a test client."""
+    with patch("app.api.routes.search.get_async_qdrant_client", lambda: client):
+        yield
 
 
 def _to_asyncpg_url(url: str) -> str:
@@ -201,8 +210,9 @@ async def wired_app(engine: AsyncEngine, async_redis: aioredis.Redis, admin_auth
     wrapper.dependency_overrides[index_routes.get_throttle_service] = _get_test_throttle
 
     transport = ASGITransport(app=wrapper)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        yield wrapper, client
+    with patch_deterministic_embeddings():
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            yield engine, client
     wrapper.dependency_overrides.clear()
 
 
@@ -281,8 +291,9 @@ async def wired_app_with_qdrant(
             )
 
     transport = ASGITransport(app=wrapper)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        yield wrapper, client, TestReconcilerWorker(), TestDigestWorker()
+    with patch_qdrant_client(async_qdrant), patch_deterministic_embeddings():
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            yield engine, client, TestReconcilerWorker(), TestDigestWorker()
     wrapper.dependency_overrides.clear()
 
 
@@ -351,15 +362,11 @@ class E2ETestClient:
 
 
 @asynccontextmanager
-async def reconcile_wait(max_seconds: int = 60, session_factory=None):
+async def reconcile_wait(*, max_seconds: int = 60, session_factory):
     """Context manager to wait for reconciler to process outbox."""
     from app.db.queries.outbox import count_pending
 
     start_time = time.time()
-
-    if session_factory is None:
-        # If no session_factory provided, use the engine fixture
-        session_factory = async_sessionmaker(bind=engine, expire_on_commit=False)
 
     while time.time() - start_time < max_seconds:
         async with session_factory() as session:
@@ -370,6 +377,20 @@ async def reconcile_wait(max_seconds: int = 60, session_factory=None):
         await asyncio.sleep(2)
 
     raise TimeoutError(f"Reconciler did not process outbox within {max_seconds} seconds")
+
+
+async def drain_outbox(worker, *, max_seconds: int = 30) -> None:
+    """Drive a test reconciler worker until the outbox has no pending rows."""
+    from app.db.queries.outbox import count_pending
+
+    deadline = time.monotonic() + max_seconds
+    while time.monotonic() < deadline:
+        await worker.run_once()
+        async with worker._session_factory() as session:
+            if await count_pending(session) == 0:
+                return
+        await asyncio.sleep(0.2)
+    raise TimeoutError(f"Reconciler did not drain outbox within {max_seconds} seconds")
 
 
 def validate_dod_criteria_1(response_data: dict, indexed_at: str):
@@ -447,7 +468,7 @@ async def truncate_critical_tables(engine):
 
         # Truncate tables in reverse dependency order
         for table in reversed(tables_to_truncate):
-            await conn.execute(f"TRUNCATE TABLE {table} CASCADE")
+            await conn.execute(text(f"TRUNCATE TABLE {table} CASCADE"))
 
 
 @pytest.fixture

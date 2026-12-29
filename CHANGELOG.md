@@ -73,7 +73,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   `NULL`), and accepts timestamped literal bounds.
 - E2E/chaos test fixtures: e2e PostgreSQL testcontainer uses
   `pgvector/pgvector:pg16` with the `vector` extension; chaos tests share a
-  session event loop with their session-scoped async fixtures.
+  session event loop with their session-scoped async fixtures. Nightly E2E DoD
+  and weekly chaos now stub `EmbeddingService._encode` with deterministic CPU
+  vectors (`tests/ml_stub.py`) and disable FastText auto-download in CI, so
+  HF Hub 429 / FastText 403 no longer turn `POST /search` into 504; e2e
+  `TRUNCATE` uses `text()`, `wired_app*` fixtures match test unpacking, the
+  testcontainer Qdrant client is wired into `/search`, and `chaos_metrics` is a
+  callable collector. Regression guards added to `test_ci_guards_test.py`.
 
 ## [0.1.0] - 2026-12-27
 

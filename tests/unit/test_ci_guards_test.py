@@ -8,6 +8,8 @@
 3. Alembic revision IDs must fit Alembic's ``alembic_version.version_num``
    column (VARCHAR(32)), otherwise ``upgrade head`` fails when recording the
    applied revision.
+4. Nightly e2e/chaos test apps must stub bge-m3 inference and disable FastText
+   auto-download; raw SQL in ``conn.execute`` breaks on SQLAlchemy 2.0.
 """
 
 import ast
@@ -136,3 +138,49 @@ def test_nightly_stack_jobs_enable_reranker_mock_mode(
     assert isinstance(job, dict)
     env = job.get("env") or {}
     assert env.get("RERANKER_MOCK_MODE") == "true"
+
+
+def test_nightly_disables_fasttext_autodownload() -> None:
+    """dl.fbaipublicfiles.com returns 403 on CI runners; fall back to langdetect."""
+    workflow = yaml.safe_load(NIGHTLY_WORKFLOW.read_text(encoding="utf-8"))
+    top_env = workflow.get("env") or {}
+    assert top_env.get("LANGID_AUTO_DOWNLOAD") == "false"
+
+
+@pytest.mark.parametrize("conftest", ["tests/e2e/conftest.py", "tests/chaos/conftest.py"])
+def test_in_process_test_apps_stub_embeddings(conftest: str) -> None:
+    """In-process ASGI test apps must not download BAAI/bge-m3 (HF 429 → 504)."""
+    source = (ROOT / conftest).read_text(encoding="utf-8")
+    assert "patch_deterministic_embeddings" in source
+
+
+def test_chaos_metrics_fixture_is_callable() -> None:
+    """Chaos scenarios call ``chaos_metrics(name, value)``, not unpack a tuple."""
+    tree = ast.parse((ROOT / "tests/chaos/conftest.py").read_text(encoding="utf-8"))
+    callables = [
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and any(isinstance(item, ast.FunctionDef) and item.name == "__call__" for item in node.body)
+    ]
+    assert callables, "chaos_metrics fixture must return a callable collector"
+
+
+def test_e2e_conftest_executes_only_executable_sql() -> None:
+    """SQLAlchemy 2.0 rejects raw strings passed to ``Connection.execute``."""
+    tree = ast.parse((ROOT / "tests/e2e/conftest.py").read_text(encoding="utf-8"))
+    invalid: list[int] = []
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "execute"
+            and node.args
+        ):
+            continue
+        arg = node.args[0]
+        if isinstance(arg, ast.JoinedStr) or (
+            isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+        ):
+            invalid.append(node.lineno)
+    assert not invalid, f"raw SQL strings in conn.execute at lines: {invalid}"
