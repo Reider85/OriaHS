@@ -21,8 +21,6 @@ env:
   # Non-prod by design: chaos guard refuses prod; no secrets or .env printing.
   ENVIRONMENT: staging
   CHAOS_ENVIRONMENT: staging
-  # CI runners cannot reach dl.fbaipublicfiles.com (HTTP 403); use langdetect fallback.
-  LANGID_AUTO_DOWNLOAD: "false"
 
 jobs:
   unit:
@@ -62,6 +60,8 @@ jobs:
     timeout-minutes: 45
     env:
       RERANKER_MOCK_MODE: "true"
+      # CI runners cannot reach dl.fbaipublicfiles.com (HTTP 403); use langdetect fallback.
+      LANGID_AUTO_DOWNLOAD: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -95,6 +95,7 @@ jobs:
     timeout-minutes: 60
     env:
       RERANKER_MOCK_MODE: "true"
+      LANGID_AUTO_DOWNLOAD: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -147,6 +148,7 @@ jobs:
     timeout-minutes: 60
     env:
       RERANKER_MOCK_MODE: "true"
+      LANGID_AUTO_DOWNLOAD: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -200,6 +202,9 @@ jobs:
     env:
       CHAOS_API_BASE_URL: http://localhost:8000
       RERANKER_MOCK_MODE: "true"
+      LANGID_AUTO_DOWNLOAD: "false"
+      # Injected delay must fit inside the 1000 ms search SLO (PR-09).
+      CHAOS_RERANKER_DELAY_MS: "200"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

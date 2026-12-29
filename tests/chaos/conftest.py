@@ -48,6 +48,26 @@ CHAOS_TENANT_ID = UUID("00000000-0000-4000-8000-000000000009")
 CHAOS_KEY_PREFIX = "chaos:"
 
 
+def latest_trace_with_attributes(
+    directory: Path, required_attributes: Sequence[str]
+) -> dict[str, Any]:
+    """Return the newest exported span carrying all required attributes.
+
+    Instrumentation emits many HTTP/DB spans without tenant metadata, so reading
+    just the most recent file is not deterministic.
+    """
+    files = sorted(directory.glob("trace_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    assert files, "No OpenTelemetry spans were exported"
+    for path in files:
+        data = json.loads(path.read_text())
+        attributes = data.get("attributes") or {}
+        if all(attr in attributes for attr in required_attributes):
+            return data
+    raise AssertionError(
+        f"No exported span contains required attributes: {', '.join(required_attributes)}"
+    )
+
+
 def _port_open(host: str, port: int, timeout: float = 2.0) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -248,7 +268,7 @@ def search_orchestrator(session: AsyncSession, chaos_config: ChaosConfig) -> Sea
 def mock_query() -> dict[str, Any]:
     """Valid ``POST /search`` payload (SearchRequest has ``extra='forbid'``)."""
     return {
-        "query": "test chaos engineering",
+        "query": "chaos engineering",
         "tenant_id": str(CHAOS_TENANT_ID),
         "top_k": 10,
         "rerank": True,
@@ -331,10 +351,25 @@ def chaos_metrics():
 
 @pytest.fixture
 def prometheus_sample():
-    """Read a real Prometheus sample from the in-process default registry."""
+    """Read a real Prometheus sample (partial labels sum across label values)."""
 
     def _sample(name: str, labels: dict[str, str] | None = None) -> float:
-        return REGISTRY.get_sample_value(name, labels) or 0.0
+        exact = REGISTRY.get_sample_value(name, labels)
+        if exact is not None or labels is None:
+            return exact or 0.0
+        # Metrics such as circuit_breaker_opened_total have a `reason` label;
+        # tests filter by `component` only, so aggregate matching series.
+        total = 0.0
+        for metric in REGISTRY.collect():
+            if metric.name != name:
+                continue
+            for sample in metric.samples:
+                if sample.name != name:
+                    continue
+                if any(sample.labels.get(key) != value for key, value in labels.items()):
+                    continue
+                total += sample.value
+        return total
 
     return _sample
 

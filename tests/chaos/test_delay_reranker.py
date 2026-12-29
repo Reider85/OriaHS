@@ -6,7 +6,6 @@ restores all overrides in ``finally`` and checks breaker recovery.
 """
 
 import asyncio
-import json
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -24,6 +23,7 @@ from app.reranker.circuit_breaker import RerankerCircuitBreaker
 from app.reranker.exceptions import RerankerTimeoutException
 from app.reranker.schemas import RerankCandidate, RerankResult
 from app.reranker.service import RerankerService
+from tests.chaos.conftest import latest_trace_with_attributes
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -197,11 +197,10 @@ async def test_delay_reranker_trace_validation(
         response = await client.post("/search", json=mock_query)
         assert response.status_code == 200, response.text
 
-    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
-    assert files, "No OpenTelemetry spans were exported"
-    trace_data = json.loads(files[-1].read_text())
-    for attr in trace_validation_config["required_attributes"]:
-        assert attr in trace_data["attributes"], f"Missing OTel attribute {attr}"
+    trace_data = latest_trace_with_attributes(
+        metrics_report_dir,
+        [*trace_validation_config["required_attributes"], "reranker_delay_ms"],
+    )
     assert trace_data["attributes"].get("reranker_delay_ms") == 100
     assert reranker_delay_config["timeout_ms"] > 0
 

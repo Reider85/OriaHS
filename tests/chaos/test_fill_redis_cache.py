@@ -5,7 +5,6 @@ Fills Redis with chaos-owned keys up to ``CHAOS_REDIS_FILL_PERCENTAGE`` of
 hits, search stays within SLO), then removes all chaos keys in ``finally``.
 """
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,6 +14,7 @@ from httpx import AsyncClient
 from opentelemetry import trace
 
 from app.config import ChaosConfig
+from tests.chaos.conftest import latest_trace_with_attributes
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -130,11 +130,7 @@ async def test_fill_redis_cache_trace_validation(
         response = await client.post("/search", json=mock_query)
         assert response.status_code == 200, response.text
 
-    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
-    assert files, "No OpenTelemetry spans were exported"
-    trace_data = json.loads(files[-1].read_text())
-    for attr in trace_validation_config["required_attributes"]:
-        assert attr in trace_data["attributes"], f"Missing OTel attribute {attr}"
+    latest_trace_with_attributes(metrics_report_dir, trace_validation_config["required_attributes"])
 
 
 @pytest.mark.chaos

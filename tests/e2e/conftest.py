@@ -44,6 +44,11 @@ def patch_qdrant_client(client: AsyncQdrantClient):
         yield
 
 
+def app_from_client(client: AsyncClient):
+    """Return the FastAPI app wrapped by ``ASGITransport`` for dependency overrides."""
+    return client._transport.app
+
+
 def _to_asyncpg_url(url: str) -> str:
     from urllib.parse import urlsplit
 
@@ -264,22 +269,29 @@ async def wired_app_with_qdrant(
             )
 
     class TestEmbeddingService:
-        """Test embedder that can fail on nonexistent model."""
+        """Deterministic CPU embedder matching ``tests.ml_stub.deterministic_vector``."""
 
         async def embed_texts(self, texts: list[str]) -> list:
-            import numpy as np
+            from tests.ml_stub import deterministic_vector
 
-            # Check if we should fail (for DoD 5)
-            # In real tests, this would be controlled via document.embedding_model
-            # For now, always return deterministic vectors
-            vector = np.array([1.0] + [0.0] * 1023, dtype=np.float32)
-            return [vector] * len(texts)
+            return [deterministic_vector(text) for text in texts]
 
         async def embed_query(self, query: str):
-            import numpy as np
+            from tests.ml_stub import deterministic_vector
 
-            vector = np.array([1.0] + [0.0] * 1023, dtype=np.float32)
-            return vector
+            return deterministic_vector(query)
+
+        async def embed_document(self, title: str, content: str, attributes: dict | None = None):
+            from app.embedding.chunking import DocumentChunk
+            from app.embedding.service import EmbeddedChunk, EmbeddedDocument
+            from tests.ml_stub import deterministic_vector
+
+            text = f"{title}\n{content}"
+            chunk = DocumentChunk(text=text, chunk_idx=0, section_type=None)
+            return EmbeddedDocument(
+                strategy="single",
+                chunks=[EmbeddedChunk(chunk=chunk, vector=deterministic_vector(text))],
+            )
 
     # Create test digest worker
     class TestDigestWorker(DigestWorker):

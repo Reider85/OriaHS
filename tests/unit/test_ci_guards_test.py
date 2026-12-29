@@ -140,11 +140,18 @@ def test_nightly_stack_jobs_enable_reranker_mock_mode(
     assert env.get("RERANKER_MOCK_MODE") == "true"
 
 
-def test_nightly_disables_fasttext_autodownload() -> None:
-    """dl.fbaipublicfiles.com returns 403 on CI runners; fall back to langdetect."""
+def test_nightly_disables_fasttext_autodownload(nightly_jobs: dict[str, object]) -> None:
+    """dl.fbaipublicfiles.com returns 403 on CI runners; fall back to langdetect.
+
+    Scoped to stack jobs only: ``TestLangIdConfig`` asserts the default is True
+    in the unit job.
+    """
     workflow = yaml.safe_load(NIGHTLY_WORKFLOW.read_text(encoding="utf-8"))
-    top_env = workflow.get("env") or {}
-    assert top_env.get("LANGID_AUTO_DOWNLOAD") == "false"
+    assert "LANGID_AUTO_DOWNLOAD" not in (workflow.get("env") or {})
+    for name in ("integration", "e2e", "nightly-eval", "chaos"):
+        job = nightly_jobs[name]
+        assert isinstance(job, dict)
+        assert (job.get("env") or {}).get("LANGID_AUTO_DOWNLOAD") == "false"
 
 
 @pytest.mark.parametrize("conftest", ["tests/e2e/conftest.py", "tests/chaos/conftest.py"])

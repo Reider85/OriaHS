@@ -18,6 +18,7 @@ from app.reranker.exceptions import RerankerTimeoutException
 from app.reranker.schemas import RerankCandidate, RerankResult
 from tests.e2e.conftest import (
     E2ETestClientCritical,
+    app_from_client,
     drain_outbox,
     mark_outbox_status,
     patch_qdrant_client,
@@ -55,7 +56,7 @@ async def test_critical_dod_2_circuit_breaker_auto_disable(
 ):
     """DoD #2: Circuit breaker opens on reranker failures and disables rerank."""
     engine, client, worker, _ = wired_app_with_qdrant
-    wrapper: FastAPI = client.transport.app
+    wrapper: FastAPI = app_from_client(client)
     e2e_client = E2ETestClientCritical(client)
 
     await e2e_client.index_document(sample_index_data)

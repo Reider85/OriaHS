@@ -6,7 +6,6 @@ Qdrant before the next scenario.
 """
 
 import asyncio
-import json
 import time
 from pathlib import Path
 from typing import Any
@@ -16,14 +15,13 @@ from httpx import AsyncClient
 from opentelemetry import trace
 
 from app.config import ChaosConfig
+from tests.chaos.conftest import latest_trace_with_attributes
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
 def _latest_trace(metrics_report_dir: Path) -> dict[str, Any]:
-    files = sorted(metrics_report_dir.glob("trace_*.json"), key=lambda p: p.stat().st_mtime)
-    assert files, "No OpenTelemetry spans were exported"
-    return json.loads(files[-1].read_text())
+    return latest_trace_with_attributes(metrics_report_dir, ["tenant_id", "request_id"])
 
 
 @pytest.mark.chaos

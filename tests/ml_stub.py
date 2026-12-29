@@ -19,17 +19,23 @@ import numpy as np
 from app.embedding.service import EXPECTED_DIMENSION, EmbeddingService
 
 
+def deterministic_vector(text: str, dim: int = EXPECTED_DIMENSION) -> np.ndarray:
+    """Produce a stable normalized vector derived from the input text."""
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    seed = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0 - 0.5
+    vector = np.resize(seed, dim)
+    norm = float(np.linalg.norm(vector))
+    return (vector / norm if norm else vector).astype(np.float32)
+
+
 async def deterministic_encode(self: EmbeddingService, texts: list[str]) -> np.ndarray:
-    """Produce stable normalized vectors derived from the input text."""
+    """Replace ``EmbeddingService._encode`` with deterministic CPU vectors."""
     dim = self._config.expected_dimension or EXPECTED_DIMENSION
-    out = np.zeros((len(texts), dim), dtype=np.float32)
-    for index, text in enumerate(texts):
-        digest = hashlib.sha256(text.encode("utf-8")).digest()
-        seed = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0 - 0.5
-        vector = np.resize(seed, dim)
-        norm = float(np.linalg.norm(vector))
-        out[index] = vector / norm if norm else vector
-    return out
+    return (
+        np.stack([deterministic_vector(text, dim) for text in texts])
+        if texts
+        else np.empty((0, dim), dtype=np.float32)
+    )
 
 
 @contextmanager
