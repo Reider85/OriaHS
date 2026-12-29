@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   under coverage instrumentation.
 - Nightly CI stack startup and slow profile-worker tests: quoted the `status`
   server default in migration `010_model_migrations` (`'init'`), shortened
-  revision `011_search_events_variant_default` to `011_search_events_variant`
+  revisions `011_search_events_variant_default` → `011_search_events_variant`
+  and `015_normalize_search_events_partitions` → `015_normalize_partitions`
   (Alembic's `alembic_version.version_num` is `VARCHAR(32)`), scoped
   `RERANKER_MOCK_MODE` to stack jobs in `nightly.yml`, and aligned the
   `/search/click` producer with a shared test-only Redis Stream fixture.

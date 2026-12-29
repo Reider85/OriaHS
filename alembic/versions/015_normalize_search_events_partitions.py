@@ -26,7 +26,7 @@ from datetime import date
 import sqlalchemy as sa
 from alembic import op
 
-revision = "015_normalize_search_events_partitions"
+revision = "015_normalize_partitions"
 down_revision = "014_profile_update_state"
 branch_labels = None
 depends_on = None
