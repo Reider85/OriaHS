@@ -15,14 +15,22 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.config import ProfileWorkerConfig
+from app.config import ProfileWorkerConfig, settings
 from app.embedding.service import EXPECTED_DIMENSION, EmbeddingService
 from app.services.profile_worker import ProfileUpdateQueue, ProfileWorker
+
+STREAM_KEY = "profile_updates_it"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_profile_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the /search/click producer at the worker's test-only Redis Stream."""
+    monkeypatch.setattr(settings.profile_worker, "stream_key", STREAM_KEY)
 
 
 def _config() -> ProfileWorkerConfig:
     return ProfileWorkerConfig(
-        stream_key="profile_updates_it",
+        stream_key=STREAM_KEY,
         consumer_group="profile_workers_it",
         consumer_name="test-worker",
         batch_size=10,

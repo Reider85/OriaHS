@@ -40,7 +40,7 @@ def upgrade() -> None:
         sa.Column("old_collection", sa.Text(), nullable=False),
         sa.Column("new_collection", sa.Text(), nullable=False),
         sa.Column("new_hf_model", sa.Text(), nullable=False),  # HF model ID for new model loading
-        sa.Column("status", sa.Text(), nullable=False, server_default=sa.text("init")),
+        sa.Column("status", sa.Text(), nullable=False, server_default=sa.text("'init'")),
         sa.Column("canary_avg_similarity", sa.Float(), nullable=True),
         sa.Column("canary_min_similarity", sa.Float(), nullable=True),
         sa.Column("canary_max_similarity", sa.Float(), nullable=True),
