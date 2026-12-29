@@ -59,6 +59,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   UUIDs instead of random `uuid4()` samples. `_greedy_select` also precomputes
   pairwise cosine similarity so the MMR performance smoke stays within budget
   under coverage instrumentation.
+- Nightly CI stack startup and slow profile-worker tests: quoted the `status`
+  server default in migration `010_model_migrations` (`'init'`), shortened
+  revision `011_search_events_variant_default` to `011_search_events_variant`
+  (Alembic's `alembic_version.version_num` is `VARCHAR(32)`), scoped
+  `RERANKER_MOCK_MODE` to stack jobs in `nightly.yml`, and aligned the
+  `/search/click` producer with a shared test-only Redis Stream fixture.
+  Added regression guards for Alembic `server_default` expressions, revision ID
+  length and the nightly job env isolation (`tests/unit/test_ci_guards_test.py`).
 
 ## [0.1.0] - 2026-12-27
 

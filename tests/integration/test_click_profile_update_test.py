@@ -15,22 +15,14 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.config import ProfileWorkerConfig, settings
+from app.config import ProfileWorkerConfig
 from app.embedding.service import EXPECTED_DIMENSION, EmbeddingService
 from app.services.profile_worker import ProfileUpdateQueue, ProfileWorker
 
-STREAM_KEY = "profile_updates_it"
 
-
-@pytest.fixture(autouse=True)
-def _isolated_profile_stream(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the /search/click producer at the worker's test-only Redis Stream."""
-    monkeypatch.setattr(settings.profile_worker, "stream_key", STREAM_KEY)
-
-
-def _config() -> ProfileWorkerConfig:
+def _config(stream_key: str) -> ProfileWorkerConfig:
     return ProfileWorkerConfig(
-        stream_key=STREAM_KEY,
+        stream_key=stream_key,
         consumer_group="profile_workers_it",
         consumer_name="test-worker",
         batch_size=10,
@@ -87,11 +79,11 @@ async def _click(client: Any, tenant_id: str, user_id: str, doc_id: uuid.UUID) -
 
 @pytest.mark.slow
 async def test_click_updates_profile_via_worker_after_session_closed(
-    wired_app, engine, async_redis
+    wired_app, engine, async_redis, _isolated_profile_stream: str
 ) -> None:
     """Click committed in HTTP request → worker applies EMA with own session."""
     _, client = wired_app
-    cfg = _config()
+    cfg = _config(_isolated_profile_stream)
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     tenant_id, user_id = str(uuid.uuid4()), str(uuid.uuid4())
 
@@ -136,10 +128,12 @@ async def test_click_updates_profile_via_worker_after_session_closed(
 
 
 @pytest.mark.slow
-async def test_redelivery_does_not_apply_ema_twice(wired_app, engine, async_redis) -> None:
+async def test_redelivery_does_not_apply_ema_twice(
+    wired_app, engine, async_redis, _isolated_profile_stream: str
+) -> None:
     """Re-delivering the same event_id must not bump click_count twice."""
     _, client = wired_app
-    cfg = _config()
+    cfg = _config(_isolated_profile_stream)
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     tenant_id, user_id = str(uuid.uuid4()), str(uuid.uuid4())
 
@@ -185,11 +179,11 @@ async def test_redelivery_does_not_apply_ema_twice(wired_app, engine, async_redi
 
 @pytest.mark.slow
 async def test_redis_outage_click_recovered_from_search_events(
-    wired_app, engine, async_redis
+    wired_app, engine, async_redis, _isolated_profile_stream: str
 ) -> None:
     """Redis down on enqueue → click still 200 and recovery scanner replays it."""
     _, client = wired_app
-    cfg = _config()
+    cfg = _config(_isolated_profile_stream)
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     tenant_id, user_id = str(uuid.uuid4()), str(uuid.uuid4())
 
@@ -219,11 +213,11 @@ async def test_redis_outage_click_recovered_from_search_events(
 
 @pytest.mark.slow
 async def test_graceful_shutdown_does_not_raise_session_closed(
-    wired_app, engine, async_redis
+    wired_app, engine, async_redis, _isolated_profile_stream: str
 ) -> None:
     """Stop requested mid-message: in-flight EMA commits cleanly, no exception."""
     _, client = wired_app
-    cfg = _config()
+    cfg = _config(_isolated_profile_stream)
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     tenant_id, user_id = str(uuid.uuid4()), str(uuid.uuid4())
 

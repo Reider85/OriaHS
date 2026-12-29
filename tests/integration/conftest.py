@@ -138,6 +138,19 @@ async def async_redis(redis_address: tuple[str, int]) -> AsyncIterator[aioredis.
     await client.aclose()
 
 
+@pytest.fixture(autouse=True)
+def _isolated_profile_stream(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """Point the /search/click producer at the test-only Redis Stream (PS-05).
+
+    The producer uses ``settings.profile_worker.stream_key`` by default, so
+    every integration test shares one isolated stream with the profile worker
+    instead of racing with the real ``profile_updates`` stream.
+    """
+    key = "profile_updates_it"
+    monkeypatch.setattr(settings.profile_worker, "stream_key", key)
+    yield key
+
+
 @pytest.fixture
 async def user_with_profile():
     """Fixture for a user with existing profile (for personalization tests)."""

@@ -10,7 +10,7 @@ Downgrade removes the DEFAULT (NULL values are not restored - intentional).
 import sqlalchemy as sa
 from alembic import op
 
-revision = "011_search_events_variant_default"
+revision = "011_search_events_variant"
 down_revision = "010_model_migrations"
 branch_labels = None
 depends_on = None

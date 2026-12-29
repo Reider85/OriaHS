@@ -19,7 +19,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision = "012_tenant_search_stats"
-down_revision = "011_search_events_variant_default"
+down_revision = "011_search_events_variant"
 branch_labels = None
 depends_on = None
 
