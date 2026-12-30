@@ -310,8 +310,8 @@ async def sample_documents(client: AsyncClient) -> list[dict[str, Any]]:
     # the compose reconciler may be rate-limited by HF Hub (HTTP 429) on CI,
     # which would make seeding flaky even when PG/Qdrant/Redis are healthy.
     from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import async_session_factory
 
+    from app.db.session import async_session_factory
     from app.embedding.service import EmbeddingService
     from app.reconciler.worker import ReconcilerWorker
     from app.services.qdrant import QdrantService
