@@ -322,7 +322,7 @@ The down script runs `alembic downgrade base` before stopping containers. Postgr
 | Profile | Services added / selected | Typical use |
 |---|---|---|
 | default | PostgreSQL, Qdrant, Redis, Prometheus, Grafana, plus unprofiled services and one-shot `migrate` / `init-qdrant` | infrastructure bootstrap |
-| `app` | `api`, `reconciler`, `digest` | full application stack |
+| `app` | `api`, `reconciler`, `digest`, `profile-worker`, `scheduler` | full application stack |
 | `tools` | `seed-eval` | load the deterministic eval corpus |
 | `nightly` | `nightly-eval` | run offline evaluation as a one-shot job |
 
@@ -1830,14 +1830,14 @@ tests/                    unit, integration, e2e, contract, chaos
 
 The following points are important when planning a production integration:
 
-- **Personalization profile updates are partially scaffolded.** The click endpoint logs events and schedules profile updates, and personalized scoring is wired into search. However, `PersonalizationService.update_on_click` currently uses placeholder document vectors in the absence of full document-embedding integration. Validate or complete that path before relying on learned profiles in production.
+- **Personalization updates are code-complete but awaiting the Stage DoD gate (PS-04/PS-05/PS-20).** The click endpoint logs events and enqueues a `profile_updates` Redis Stream entry for `app.services.profile_worker`; `PersonalizationService.update_on_click` uses real tenant-scoped document embeddings and EMA (no random/placeholder vectors). Full-stack Docker verification of the worker belongs to the PS-20 gate.
 - **GDPR profile export and deletion are tenant-authenticated (PS-06).** `GET /users/{user_id}/profile` reads the real default profile from PostgreSQL; `DELETE /users/{user_id}` resets the default and all contextual profiles while keeping the `users` row for audit. Tenant keys are strictly scoped to their own tenant (`404` otherwise); admin keys are trusted operators and can act across tenants.
-- **Some settings are reserved or not yet wired into every runtime path.** Examples include `SEARCH_K_FINAL`, `SEARCH_DEFAULT_FUSION`, `SEARCH_WEIGHTED_ALPHA`, `EMBEDDING_HF_MODEL_V2`, incremental-facets cache keys, and several migration knobs. The current normative behavior is in the routes/services; [`ENV.md`](./ENV.md) marks settings that are configuration surface or used by specific workflows rather than every request.
+- **Some settings are reserved or not yet wired into every runtime path.** Examples include `SEARCH_K_FINAL`, `SEARCH_DEFAULT_FUSION`, `SEARCH_WEIGHTED_ALPHA`, `EMBEDDING_HF_MODEL_V2`, and several migration knobs. The current normative behavior is in the routes/services; [`ENV.md`](./ENV.md) marks settings that are configuration surface or used by specific workflows rather than every request.
 - **Reranker model provisioning is external to the application.** The cross-encoder is not bundled; first use may trigger a model download into the Hugging Face cache (`HF_HOME`). Use mock mode for CI or pre-provision the cache for production.
 - **Redis stream publication is best effort.** The reconciler/outbox is the durability mechanism; do not build integrations that assume the Redis stream itself is a durable task queue.
-- **Evaluation scheduling is external.** `EVAL_CRON` records the intended schedule, but no in-process scheduler is started by the API; use the Compose nightly profile or an external scheduler.
+- **Evaluation scheduling is handled by the `scheduler` service (PS-17), not by the API process.** `nightly_eval` runs on `EVAL_CRON` / `SCHEDULER_NIGHTLY_EVAL_CRON` under a session advisory lock; alternatively use the Compose `nightly` profile or an external scheduler.
 - **Search hit `attributes` may be empty.** The orchestrator currently emits hits with an empty `attributes` object; do not treat it as a full copy of document metadata unless you extend the orchestrator.
-- **No separate versioned Python SDK.** Use the HTTP API as the stable integration contract. Python modules are repository internals used by workers, scripts, and tests.
+- **No separate HTTP client SDK.** The stable integration contract is the HTTP API; the published `oriahs` PyPI package (PS-13) exposes a stable Python facade (`create_app`, `get_settings`, schemas, `__version__`) and CLI scripts, while `app.*` remains internal.
 
 ---
 
@@ -1849,9 +1849,16 @@ The following points are important when planning a production integration:
 | [`ARCHITECT.md`](./ARCHITECT.md) | architecture specification and design decisions |
 | [`ROADMAP.md`](./ROADMAP.md) | phased roadmap and NFR targets |
 | [`BACKLOG.md`](./BACKLOG.md) | consolidated task matrix and statuses |
+| [`PROD-STAGE-PROMPTS.md`](./PROD-STAGE-PROMPTS.md) | Production Stage hardening prompts PS-01..PS-20 |
 | [`../docs/schema_drift.md`](../docs/schema_drift.md) | schema drift contract between `QdrantPayload` and PostgreSQL |
+| [`../docs/observability.md`](../docs/observability.md) | metric/label policy, alert rules and dashboards (PS-18) |
+| [`../docs/public_api.md`](../docs/public_api.md) | stable `oriahs.*` facade and console scripts (PS-13) |
+| [`../docs/installer.md`](../docs/installer.md) | one-file installer usage, upgrade, uninstall (PS-15) |
+| [`../docs/maintenance_scheduler.md`](../docs/maintenance_scheduler.md) | scheduled maintenance jobs and k8s CronJob example (PS-17) |
 | [`../README.md`](../README.md) | short project overview, quick start, and badges |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | contribution guidelines |
+| [`../SECURITY.md`](../SECURITY.md) | supported versions, private vulnerability disclosure, supply-chain |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | release history and SemVer rules |
 | [`../AGENTS.md`](../AGENTS.md) | repository workflow notes for automated agents |
 
 ---

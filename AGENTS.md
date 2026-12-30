@@ -106,6 +106,9 @@ Key entry points:
 | `analitics/BUGFIXES-PROMPTS.md` | Post-review defect prompts. |
 | `analitics/ROADMAP.md` | Phase / NFR targets; cross-check with BACKLOG. |
 | `docs/observability.md` | PS-18 metric/label policy, alert rules and thresholds, dashboards. |
+| `SECURITY.md`, `CHANGELOG.md` | Vulnerability disclosure / supply-chain policy (PS-11, PS-19) and release history (PS-12). |
+
+Statuses in `analitics/BACKLOG.md` are synchronized with code and CI evidence (PS-19); `README.md` keeps the honest `Production Stage hardening in progress` badge until the PS-20 DoD gate. Validate relative links with `uv run python scripts/check_markdown_links.py`.
 
 ## Conventions
 

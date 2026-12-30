@@ -36,7 +36,7 @@ authentication/tenant-isolation bypass, or leakage of secrets/PII across tenants
 
 - API service (`app/`), including authentication, tenant isolation, rate limiting and PII redaction.
 - Container image built from [`Dockerfile`](./Dockerfile).
-- Python package and installer scripts (PS-13..PS-15, once published).
+- Python package `oriahs` on PyPI and the one-file installers (`install.py`, `install.sh`, `install.ps1`, PS-13..PS-15; see [`docs/installer.md`](./docs/installer.md)).
 - CI/CD workflows and dependency lockfile (`uv.lock`).
 
 ## Supply-chain controls (PS-11)
@@ -66,5 +66,7 @@ Missing, malformed or expired allowlist entries fail the gate. Never disable sec
 
 ## Additional references
 
+- [README](./README.md)
 - [Contributing guide](./CONTRIBUTING.md)
 - [Production Stage hardening prompts](./analitics/PROD-STAGE-PROMPTS.md)
+- [Changelog](./CHANGELOG.md)

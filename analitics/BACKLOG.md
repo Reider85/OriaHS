@@ -1,9 +1,10 @@
 # BACKLOG.md — Сводный бэклог проекта OriaHS
 
-> **Источник**: `ROADMAP.md` v1.0, `ARCHITECT.md` v2.0, `MVP-PROMPTS.md` v1.0, `CRITICAL-PROMPTS.md` v1.0
-> **Назначение**: единое отслеживание всех задач по 4 фазам зрелости — MVP → Critical → Production-Ready → Improvements. Гарантирует, что ни один компонент из ROADMAP §7 (матрица фаз × компонентов) не потерян.
+> **Источник**: `ROADMAP.md` v1.0, `ARCHITECT.md` v2.0, `MVP-PROMPTS.md` v1.0, `CRITICAL-PROMPTS.md` v1.0, `PROD-PROMPTS.md`, `PROD-STAGE-PROMPTS.md` (PS-01..PS-20)
+> **Назначение**: единое отслеживание всех задач по 4 фазам зрелости — MVP → Critical → Production-Ready → Improvements + Production Stage hardening (PS-01..PS-20). Гарантирует, что ни один компонент из ROADMAP §7 (матрица фаз × компонентов) не потерян.
 > **Методология**: 1 задача = 1 компонент ROADMAP (или supporting prompt). Задачи сгруппированы по фазам, имеют зависимости, ссылки на §ref, статусы.
-> **Соглашение о статусах**: `done` (реализовано) / `in_progress` (в работе) / `pending` (не начато) / `blocked` (блокировано зависимостью) / `optional` (триггерный, можно пропустить)
+> **Соглашение о статусах**: `done` (реализовано и подтверждено тестами/CI) / `код` (реализовано в коде, покрыто unit/contract-тестами; формальный DoD/NFR и полный CI/E2E — в PS-20) / `in_progress` (в работе) / `pending` (не начато) / `blocked` (блокировано зависимостью) / `optional` (триггерный, можно пропустить).
+> **Сверка PS-19 (декабрь 2026):** статусы Critical/Production-Ready и TRIZ-gates приведены в соответствие с кодом и git-историей; `✅ код (DoD: PS-20)` не приравнивается к формальному `done` фазы до зелёного Stage gate PS-20.
 
 ---
 
@@ -14,20 +15,21 @@
 | Фаза | ROADMAP § | Компонентов (§13.1) | Промптов / задач | Статус фазы |
 |---|---|---|---|---|
 | **MVP** | §3 | 18 (с supporting) | 18 (P-00..P-17) | ✅ done (код в репозитории) |
-| **Critical** | §4 | 10 (§4.2.1–4.2.10) | 15 (C-00..C-14) | ⏳ pending (промпты готовы) |
-| **Production-Ready** | §5 | 15 (§5.2.1–5.2.15) | 15 (PR-01..PR-15) | ⏳ pending |
+| **Critical** | §4 | 10 (§4.2.1–4.2.10) | 15 (C-00..C-14) | ✅ код (DoD/NFR — PS-20) |
+| **Production-Ready** | §5 | 15 (§5.2.1–5.2.15) | 15 (PR-00..PR-15) | ✅ код (DoD/NFR — PS-20) |
 | **Improvements** | §6 | 13 (§6.2.1–6.2.13) | 13 (IM-01..IM-13) | ⏳ trigger-based |
-| **Всего** | — | 56 компонентов | 61 задача | — |
+| **Production Stage** | `PROD-STAGE-PROMPTS.md` | — | 20 (PS-01..PS-20) | ⏳ hardening in progress (§8.5) |
+| **Всего** | — | 56 компонентов | 81 задача (+20 PS) | — |
 
 ### 0.2. TRIZ-gates по фазам
 
 | Фаза | TRIZ-gates (§10) | Внедрено | Охват |
 |---|---|---|---|
 | MVP | 6 (§10.1) | 6 | 100% |
-| Critical | 9 (§10.2) | 0 | 0% (внедряются в C-00..C-14) |
-| Production-Ready | 15 (§10.3) | 0 | 0% |
-| Improvements | 8 (§10.4) | 0 | 0% |
-| **Всего** | **38** | **6** | **16%** |
+| Critical | 9 (§10.2) | 9 | 100% (код; формальная приёмка — PS-20) |
+| Production-Ready | 15 (§10.3) | 15 | 100% (код; формальная приёмка — PS-20) |
+| Improvements | 8 (§10.4) | 0 | 0% (trigger-based) |
+| **Всего** | **38** | **30** | **79% (30/38 внедрено в код; 8 optional)** |
 
 ### 0.3. NFR-таргенты по фазам (ROADMAP §11)
 
@@ -44,13 +46,15 @@
 | nDCG@10 (vs baseline) | baseline ✅ | не падает > 1% ⏳ | не падает > 1% ⏳ | +8–15% (LambdaMART) ⏳ |
 | Read-your-writes SLO | не гарантируется | 5 сек (polling) ⏳ | 5 сек ⏳ | 5 сек ⏳ |
 
+> **PS-19:** значения Critical/Production-Ready/Improvements — это целевые NFR ROADMAP §11, а не измеренные факты. Подтверждение (нагрузочные замеры, стабильность ≥ 2 недель, chaos green) вынесено в PS-20.
+
 ### 0.4. Exit criteria между фазами (ROADMAP §9)
 
 | Переход | Критерии | Статус |
 |---|---|---|
-| MVP → Critical (§9.1) | DoD MVP, NFR MVP, chaos Qdrant 60s, reconciler 100k <5min, cache ≥ 40%, eval-датасет ≥100 запросов | ✅ (требует формальной проверки в P-17, но код MVP готов) |
-| Critical → Production-Ready (§9.2) | DoD Critical, NFR Critical, circuit breaker auto-activation, nightly eval 2 недели stable, wait_for_index 5с SLO, push-down 3–5× speedup, готовность к частым релизам | ⏳ блокировано задачами C-00..C-14 |
-| Production-Ready → Improvements (§9.3) | DoD PR, NFR PR, ≥ 4 недели кликовых данных, OTel end-to-end, chaos weekly green, ≥ 1 zero-downtime миграция, trigger активирован | ⏳ блокировано задачами PR-01..PR-15 |
+| MVP → Critical (§9.1) | DoD MVP, NFR MVP, chaos Qdrant 60s, reconciler 100k <5min, cache ≥ 40%, eval-датасет ≥100 запросов | ✅ (код и тесты MVP готовы; формальная приёмка — P-17/PS-20) |
+| Critical → Production-Ready (§9.2) | DoD Critical, NFR Critical, circuit breaker auto-activation, nightly eval 2 недели stable, wait_for_index 5с SLO, push-down 3–5× speedup, готовность к частым релизам | ⏳ код C-00..C-14 готов; требуется формальная проверка DoD/NFR (PS-20) |
+| Production-Ready → Improvements (§9.3) | DoD PR, NFR PR, ≥ 4 недели кликовых данных, OTel end-to-end, chaos weekly green, ≥ 1 zero-downtime миграция, trigger активирован | ⏳ код PR-00..PR-15 готов; требуется формальная проверка DoD/NFR (PS-20) |
 
 ---
 
@@ -105,50 +109,50 @@
 
 ## 2. Фаза Critical — production-safe baseline
 
-> **ROADMAP §4** | **Промптов**: 15 (C-00..C-14) | **Статус**: ⏳ pending (промпты готовы в `CRITICAL-PROMPTS.md`, реализация не начата)
+> **ROADMAP §4** | **Промптов**: 15 (C-00..C-14) | **Статус**: ✅ код реализован (модули, тесты, DoD-набор `tests/e2e/test_critical_dod.py`; формальный DoD/NFR — PS-20)
 
 ### 2.1. Задачи Critical
 
 | ID | Компонент ROADMAP §4.2 | Зависимости | ARCHITECT §ref | ROADMAP §ref | Артефакт | Статус |
 |----|---|---|---|---|---|---|
-| C-00 | Phase bootstrap (§4 вводная) | все P-* | §17.2, §11.5 | §4 | расширение `app/config.py` (6 секций), eval-датасет baseline | ⏳ pending |
-| C-01 | Cross-encoder reranker (§4.2.1) | C-00 | §7.3, §5.1 | §4.2.1 | `app/reranker/service.py` (bge-reranker-v2-m3 + батчинг) | ⏳ pending |
-| C-02 | Weighted fusion (§4.2.2) | C-00 | §7.2 | §4.2.2 | `app/search/fusion.py::weighted_fuse` (min-max norm, α=0.5) | ⏳ pending |
-| C-03 | Circuit breaker для reranker (§4.2.3) | C-01 | §6.6 | §4.2.3 | `app/reranker/circuit_breaker.py` (rolling window, half-open) | ⏳ pending |
-| C-04 | Speculative rerank (§4.2.4) | C-01, C-05 | §6.5 | §4.2.4 | `app/search/speculative.py` (параллельный rerank на lex top-10) | ⏳ pending |
-| C-05 | Search API integration | C-01..C-04 | §14.1, §6.1 | §4.2.1–4.2.4 | обновлённый `app/api/routes/search.py` + `SearchOrchestrator` | ⏳ pending |
-| C-06 | Фасеты в PostgreSQL (§4.2.5) | C-00 | §8.4 | §4.2.5 | `app/search/facets.py` + поле `facets` в `SearchResponse` | ⏳ pending |
-| C-07 | Оффлайн-eval nightly job (§4.2.6) | C-05, C-00 | §11.5 | §4.2.6 | `app/eval/nightly.py` + миграция `005_eval_datasets` + CI gate | ⏳ pending |
-| C-08 | `wait_for_index` endpoint (§4.2.7) | P-07 | §14.3, §4.5 | §4.2.7 | `app/api/routes/index.py::index_status` | ⏳ pending |
-| C-09 | Degraded mode lex-only (§4.2.8) | P-09, P-10 | §14.1, §4.6 | §4.2.8 | feature flag `vector_search_enabled`, `partial_result()` | ⏳ pending |
-| C-10 | Push-down фильтры basic (§4.2.9) | P-09, P-10 | §8.2 | §4.2.9 | `app/search/pushdown.py` (selectivity по `reltuples`) | ⏳ pending |
-| C-11 | Адаптивный throttle (§4.2.10) | P-07 | §4.6 | §4.2.10 | 202 Accepted при `pending_count > 50k`, watermark 100k → reindex stub | ⏳ pending |
-| C-12 | Observability additions | C-03, C-10, C-07 | §11.1 | §4.5 | `app/observability/metrics.py` (+15 метрик) | ⏳ pending |
-| C-13 | Grafana Critical dashboards | C-12 | §11.1 | §4.5 | `grafana/provisioning/dashboards/critical-*.json` (4 дашборда) | ⏳ pending |
-| C-14 | E2E + DoD Critical | все C-* | §3.4, §3.5 (аналог) | §4.4, §4.5 | `tests/e2e/test_critical_dod.py`, `scripts/run_dod_check_critical.sh` | ⏳ pending |
+| C-00 | Phase bootstrap (§4 вводная) | все P-* | §17.2, §11.5 | §4 | расширение `app/config.py` (6 секций), eval-датасет baseline | ✅ код (DoD: PS-20) |
+| C-01 | Cross-encoder reranker (§4.2.1) | C-00 | §7.3, §5.1 | §4.2.1 | `app/reranker/service.py` (bge-reranker-v2-m3 + батчинг) | ✅ код (DoD: PS-20) |
+| C-02 | Weighted fusion (§4.2.2) | C-00 | §7.2 | §4.2.2 | `app/search/fusion.py::weighted_fuse` (min-max norm, α=0.5) | ✅ код (DoD: PS-20) |
+| C-03 | Circuit breaker для reranker (§4.2.3) | C-01 | §6.6 | §4.2.3 | `app/reranker/circuit_breaker.py` (rolling window, half-open) | ✅ код + `C03_IMPLEMENTATION_REPORT.md` (DoD: PS-20) |
+| C-04 | Speculative rerank (§4.2.4) | C-01, C-05 | §6.5 | §4.2.4 | `app/search/speculative.py` (параллельный rerank на lex top-10) | ✅ код (DoD: PS-20) |
+| C-05 | Search API integration | C-01..C-04 | §14.1, §6.1 | §4.2.1–4.2.4 | обновлённый `app/api/routes/search.py` + `SearchOrchestrator` | ✅ код (DoD: PS-20) |
+| C-06 | Фасеты в PostgreSQL (§4.2.5) | C-00 | §8.4 | §4.2.5 | `app/search/facets.py` + поле `facets` в `SearchResponse` | ✅ код (DoD: PS-20) |
+| C-07 | Оффлайн-eval nightly job (§4.2.6) | C-05, C-00 | §11.5 | §4.2.6 | `app/eval/nightly.py` + миграция `005_eval_datasets` + CI gate | ✅ код (DoD: PS-20) |
+| C-08 | `wait_for_index` endpoint (§4.2.7) | P-07 | §14.3, §4.5 | §4.2.7 | `app/api/routes/index.py::index_status` | ✅ код (DoD: PS-20) |
+| C-09 | Degraded mode lex-only (§4.2.8) | P-09, P-10 | §14.1, §4.6 | §4.2.8 | feature flag `vector_search_enabled`, `partial_result()` | ✅ код (DoD: PS-20) |
+| C-10 | Push-down фильтры basic (§4.2.9) | P-09, P-10 | §8.2 | §4.2.9 | `app/search/pushdown.py` (selectivity по `reltuples`) | ✅ код (DoD: PS-20) |
+| C-11 | Адаптивный throttle (§4.2.10) | P-07 | §4.6 | §4.2.10 | 202 Accepted при `pending_count > 50k`, watermark 100k → reindex stub | ✅ код (DoD: PS-20) |
+| C-12 | Observability additions | C-03, C-10, C-07 | §11.1 | §4.5 | `app/observability/metrics.py` (+15 метрик) | ✅ код (DoD: PS-20) |
+| C-13 | Grafana Critical dashboards | C-12 | §11.1 | §4.5 | `grafana/provisioning/dashboards/critical-*.json` (4 дашборда) | ✅ код (DoD: PS-20) |
+| C-14 | E2E + DoD Critical | все C-* | §3.4, §3.5 (аналог) | §4.4, §4.5 | `tests/e2e/test_critical_dod.py`, `scripts/run_dod_check_critical.sh` | ✅ код (прогон DoD/NFR — PS-20) |
 
-### 2.2. TRIZ-gates Critical (ROADMAP §10.2) — 9 gate'ов, все pending
+### 2.2. TRIZ-gates Critical (ROADMAP §10.2) — 9/9 внедрено в код, приёмка в PS-20
 
 | Принцип ТРИЗ | Gate | Задача | Статус |
 |---|---|---|---|
-| §9 (Предварительное антидействие) | Circuit breaker для reranker | C-03 | ⏳ pending |
-| §19 (Периодическое действие) | Circuit breaker с окном 60 сек | C-03 | ⏳ pending |
-| §21 (Проскочить) | Speculative rerank | C-04 | ⏳ pending |
-| §27 (Дешёвая недолговечность) | `wait_for_index_token` | C-08 | ⏳ pending |
-| §16 (Частичное/избыточное действие) | `partial_result()` при `DeadlineExceeded` | C-09 | ⏳ pending |
-| §9 (Предварительное антидействие) | `degraded` flag + feature-flag `vector_search_enabled` | C-09 | ⏳ pending |
-| §23 (Обратная связь) | Nightly eval → regression → блокировка релиза | C-07 | ⏳ pending |
-| §21 (Проскочить) | 202 Accepted при `pending_count > threshold` | C-11 | ⏳ pending |
-| §17 (Переход в другое измерение) | Push-down фильтры (Postgres как первичный фильтр) | C-10 | ⏳ pending |
+| §9 (Предварительное антидействие) | Circuit breaker для reranker | C-03 | ✅ код (DoD: PS-20) |
+| §19 (Периодическое действие) | Circuit breaker с окном 60 сек | C-03 | ✅ код (DoD: PS-20) |
+| §21 (Проскочить) | Speculative rerank | C-04 | ✅ код (DoD: PS-20) |
+| §27 (Дешёвая недолговечность) | `wait_for_index_token` | C-08 | ✅ код (DoD: PS-20) |
+| §16 (Частичное/избыточное действие) | `partial_result()` при `DeadlineExceeded` | C-09 | ✅ код (DoD: PS-20) |
+| §9 (Предварительное антидействие) | `degraded` flag + feature-flag `vector_search_enabled` | C-09 | ✅ код (DoD: PS-20) |
+| §23 (Обратная связь) | Nightly eval → regression → блокировка релиза | C-07 | ✅ код (DoD: PS-20) |
+| §21 (Проскочить) | 202 Accepted при `pending_count > threshold` | C-11 | ✅ код (DoD: PS-20) |
+| §17 (Переход в другое измерение) | Push-down фильтры (Postgres как первичный фильтр) | C-10 | ✅ код (DoD: PS-20) |
 
-### 2.3. DoD Critical (ROADMAP §4.4) — 6 пунктов, все pending
+### 2.3. DoD Critical (ROADMAP §4.4) — код и тесты готовы; формальный зелёный прогон — PS-20
 
-- [ ] DoD 1: Cross-encoder поднимает nDCG@10 на 5–10% относительно RRF baseline на eval-датасете.
-- [ ] DoD 2: Circuit breaker автоматически отключает rerank при инъекции искусственной деградации (chaos-сценарий в CI).
-- [ ] DoD 3: Nightly eval ловит регрессии и блокирует релиз при превышении threshold.
-- [ ] DoD 4: API остаётся доступным при принудительном падении Qdrant — возвращает lex-only результаты с `degraded: true`.
-- [ ] DoD 5: Polling `/index/status/{token}` корректно сообщает `pending → done` после индексации.
-- [ ] DoD 6: Push-down фильтры работают: на селективном фильтре (`category='ML' AND created_after > '2026-01-01'`) latency ≤ 50 мс vs 200 мс без push-down.
+- [ ] DoD 1: Cross-encoder поднимает nDCG@10 на 5–10% относительно RRF baseline на eval-датасете (реализовано в `app/reranker/` + `app/eval/`; qualitative замер в PS-20).
+- [ ] DoD 2: Circuit breaker автоматически отключает rerank при инъекции искусственной деградации (chaos-сценарий `tests/chaos/test_delay_reranker.py`; полный прогон в PS-20).
+- [ ] DoD 3: Nightly eval ловит регрессии и блокирует релиз при превышении threshold (`EVAL_BLOCK_RELEASE`; прогон на стеке в PS-20).
+- [ ] DoD 4: API остаётся доступным при принудительном падении Qdrant — возвращает lex-only результаты с `degraded: true` (`tests/chaos/test_kill_qdrant.py`; прогон в PS-20).
+- [ ] DoD 5: Polling `/index/status/{token}` корректно сообщает `pending → done` после индексации (`tests/integration/test_wait_for_index_test.py`; прогон в PS-20).
+- [ ] DoD 6: Push-down фильтры работают: на селективном фильтре (`category='ML' AND created_after > '2026-01-01'`) latency ≤ 50 мс vs 200 мс без push-down (замер в PS-20).
 
 ### 2.4. Жёсткие зависимости (ROADMAP §8.1)
 
@@ -168,51 +172,51 @@ Critical
 
 ## 3. Фаза Production-Ready — полноценная эксплуатация
 
-> **ROADMAP §5** | **Задач**: 15 (PR-01..PR-15) | **Статус**: ⏳ pending (заблокировано задачами Critical)
+> **ROADMAP §5** | **Задач**: 15 (PR-01..PR-15) | **Статус**: ✅ код реализован (модули, юнит/контрактные тесты; формальный DoD/NFR — PS-20)
 
 ### 3.1. Задачи Production-Ready
 
 | ID | Компонент ROADMAP §5.2 | Зависимости | ARCHITECT §ref | ROADMAP §ref | Артефакт | Статус |
 |----|---|---|---|---|---|---|
-| PR-01 | Персонализация — `users` + `profile_vector` (§5.2.1) | C-14 (exit criteria) | §10.1, §10.2 | §5.2.1 | миграция `006_users`, `app/services/personalization.py`, EMA worker при клике | ⏳ pending |
-| PR-02 | `search_events` — партиционирование + архив (§5.2.2) | PR-01 | §3.1, §11.4 | §5.2.2 | миграция для заполнения структуры MVP, daily partitions, архивация в S3 Parquet 90 дней | ✅ done |
+| PR-01 | Персонализация — `users` + `profile_vector` (§5.2.1) | C-14 (exit criteria) | §10.1, §10.2 | §5.2.1 | миграция `006_users`, `app/services/personalization.py`, EMA worker при клике | ✅ код (PS-04/PS-05; DoD: PS-20) |
+| PR-02 | `search_events` — партиционирование + архив (§5.2.2) | PR-01 | §3.1, §11.4 | §5.2.2 | миграция для заполнения структуры MVP, daily partitions, архивация в S3 Parquet 90 дней | ✅ done (PS-17) |
 | PR-03 | A/B-фреймворк (§5.2.3) | PR-02 | §11.3 | §5.2.3 | `app/services/ab_testing.py`, sticky distribution по `user_id`, sequential testing | ✅ done |
 | PR-04 | MMR anti-bubble diversification (§5.2.4) | PR-01 | §10.5 | §5.2.4 | `app/search/diversify.py` (MMR, λ=0.7), `diversify=true` в API | ✅ done |
 | PR-05 | Контекстная персонализация (§5.2.5) | PR-01 | §10.6 | §5.2.5 | `SearchContext {device, session_id, time_of_day}`, multiple profile vectors | ✅ done |
-| PR-06 | Distributed tracing OpenTelemetry (§5.2.6) | C-12 | §11.2 | §5.2.6 | `app/observability/tracing.py`, OTel SDK, export в Tempo, trace↔log correlation | ⏳ pending |
+| PR-06 | Distributed tracing OpenTelemetry (§5.2.6) | C-12 | §11.2 | §5.2.6 | `app/observability/tracing.py`, OTel SDK, export в Tempo, trace↔log correlation | ✅ код (DoD: PS-20) |
 | PR-07 | Миграционный фреймворк embedding-моделей (§5.2.7) | PR-02, C-07 | §13.1–13.4 | §5.2.7 | blue-green коллекции, backfill-воркер, канареечный reindex 1%, snapshot-on-reindex, rollback | ✅ done |
 | PR-08 | Shadow traffic (§5.2.8) | PR-03 | §11.6 | §5.2.8 | `app/services/shadow_traffic.py`, параллельный расчёт новой стратегии, лог в `search_events.variant` | ✅ done |
-| PR-09 | Chaos engineering weekly (§5.2.9) | PR-06, C-09 | §11.7 | §5.2.9 | `tests/chaos/*.py`, weekly cron в non-prod, сценарии kill Qdrant / delay reranker / fill Redis cache | ⏳ pending |
+| PR-09 | Chaos engineering weekly (§5.2.9) | PR-06, C-09 | §11.7 | §5.2.9 | `tests/chaos/*.py`, weekly cron в non-prod, сценарии kill Qdrant / delay reranker / fill Redis cache | ✅ код (PS-08; прогон в nightly CI / PS-20) |
 | PR-10 | Adaptive K по `tenant_search_stats` (§5.2.10) | PR-02 | §6.4 | §5.2.10 | миграция `tenant_search_stats`, adaptive K_lexical/K_vector по doc_count и avg_query_len | ✅ done |
-| PR-11 | Инкрементальные фасеты (§5.2.11) | C-06 | §8.5 | §5.2.11 | Redis-кэш `facets:{tenant_id}:{query_hash}:{page}`, TTL 10 мин, incremental merge | ✅ done |
-| PR-12 | Многоязычность enhanced (§5.2.12) | — | §9.4, §9.3 | §5.2.12 | `fasttext-langid`, смешанные запросы token-level, транслитерация `cyrtranslit` | ⏳ pending |
+| PR-11 | Инкрементальные фасеты (§5.2.11) | C-06 | §8.5 | §5.2.11 | Redis-кэш `facets:{tenant_id}:{query_hash}:{page}`, TTL 10 мин, incremental merge | ✅ done (PS-07; Docker-интеграция в CI) |
+| PR-12 | Многоязычность enhanced (§5.2.12) | — | §9.4, §9.3 | §5.2.12 | `fasttext-langid`, смешанные запросы token-level, транслитерация `cyrtranslit` | ✅ код (DoD: PS-20) |
 | PR-13 | Асимметричное индексирование (§5.2.13) | P-05 | §5.6 | §5.2.13 | chunking по 512 токенов overlap 50, взвешенное среднее секций (title × 3) | ✅ done |
 | PR-14 | Schema drift контракт-тесты (§5.2.14) | P-04 | §15.4 | §5.2.14 | CI gate: payload Qdrant ↔ documents Postgres, единый `QdrantPayload` | ✅ done |
 | PR-15 | Negative cache для embeddings (§5.2.15) | P-06 | §5.3 | §5.2.15 | Redis `null` cache TTL 60 сек для сломанных входов | ✅ done |
 
-### 3.2. TRIZ-gates Production-Ready (ROADMAP §10.3) — 15 gate'ов, все pending
+### 3.2. TRIZ-gates Production-Ready (ROADMAP §10.3) — 15/15 внедрено в код, приёмка в PS-20
 
 | Принцип ТРИЗ | Gate | Задача | Статус |
 |---|---|---|---|
-| §13 (Сделай наоборот) | MMR anti-bubble | PR-04 | ⏳ pending |
-| §17 (Переход в другое измерение) | Контекстная персонализация (device/time/session) | PR-05 | ⏳ pending |
-| §15 (Динамичность) | Adaptive `α` в EMA (0.5 для новых, 0.05 для established) | PR-01 | ⏳ pending |
-| §22 (Обратить вред в пользу) | Shadow traffic | PR-08 | ⏳ pending |
-| §9 (Предварительное антидействие) | Chaos engineering weekly | PR-09 | ⏳ pending |
-| §10 (Предварительное действие) | Канареечный reindex (1% перед full) | PR-07 | ⏳ pending |
-| §11 (Заранее подложенная подушка) | Snapshot-on-reindex | PR-07 | ⏳ pending |
-| §26 (Копирование) | Blue-green коллекции | PR-07 | ⏳ pending |
-| §17 (Переход в другое измерение) | Distributed tracing (metrics ↔ logs ↔ traces) | PR-06 | ⏳ pending |
+| §13 (Сделай наоборот) | MMR anti-bubble | PR-04 | ✅ done |
+| §17 (Переход в другое измерение) | Контекстная персонализация (device/time/session) | PR-05 | ✅ done |
+| §15 (Динамичность) | Adaptive `α` в EMA (0.5 для новых, 0.05 для established) | PR-01 | ✅ код (PS-04/PS-05; DoD: PS-20) |
+| §22 (Обратить вред в пользу) | Shadow traffic | PR-08 | ✅ done |
+| §9 (Предварительное антидействие) | Chaos engineering weekly | PR-09 | ✅ код (PS-08; прогон в PS-20) |
+| §10 (Предварительное действие) | Канареечный reindex (1% перед full) | PR-07 | ✅ done |
+| §11 (Заранее подложенная подушка) | Snapshot-on-reindex | PR-07 | ✅ done |
+| §26 (Копирование) | Blue-green коллекции | PR-07 | ✅ done |
+| §17 (Переход в другое измерение) | Distributed tracing (metrics ↔ logs ↔ traces) | PR-06 | ✅ код (DoD: PS-20) |
 | §23 (Обратная связь) | Adaptive K по `tenant_search_stats` | PR-10 | ✅ done |
-| §3 (Местное качество) | Инкрементальные фасеты | PR-11 | ✅ done |
-| §1 (Сегментация) | Смешанные запросы (token-level) | PR-12 | ⏳ pending |
-| §3 (Местное качество) | Асимметричное индексирование | PR-13 | ⏳ pending |
-| §35 (Изменение параметров) | NFC-нормализация | PR-12 | ⏳ pending |
+| §3 (Местное качество) | Инкрементальные фасеты | PR-11 | ✅ done (PS-07) |
+| §1 (Сегментация) | Смешанные запросы (token-level) | PR-12 | ✅ код (DoD: PS-20) |
+| §3 (Местное качество) | Асимметричное индексирование | PR-13 | ✅ done |
+| §35 (Изменение параметров) | NFC-нормализация | PR-12 | ✅ код (DoD: PS-20) |
 | §16 (Частичное/избыточное действие) | Negative cache | PR-15 | ✅ done |
 
-### 3.3. DoD Production-Ready (ROADMAP §5.4)
+### 3.3. DoD Production-Ready (ROADMAP §5.4) — код и тесты готовы; формальный зелёный прогон — PS-20
 
-- [ ] `profile_vector` обновляется при каждом клике; для нового пользователя стартует с cold-start, через 10 кликов — стабилизируется.
+- [ ] `profile_vector` обновляется при каждом клике; для нового пользователя стартует с cold-start, через 10 кликов — стабилизируется (PS-04/PS-05: `app/services/profile_worker.py` + `tests/unit/test_profile_worker_test.py`).
 - [ ] A/B-фреймворк корректно распределяет трафик sticky по `user_id`; метрики по вариантам считаются ежедневно.
 - [ ] OpenTelemetry traces доступны в Tempo; `trace_id` из логов Loki открывает соответствующий trace.
 - [ ] `search_events` партиционируется по дням; партиции старше 90 дней архивируются в S3 (Parquet) и `DROP`-аются без VACUUM.
@@ -470,28 +474,28 @@ Production-Ready
 |---|---|---|---|
 | Окно несогласованности dual-write | MVP | Outbox + reconciler + `wait_for_index` polling | ✅ P-02, P-13, C-08 |
 | Schema drift Postgres ↔ Qdrant | MVP | Единый `QdrantPayload`, контракт-тесты в CI | ✅ P-04, ✅ PR-14 |
-| Reranker деградирует под нагрузкой | Critical | Circuit breaker + speculative rerank + `timeout_ms` | ⏳ C-03, C-04, C-05 |
-| Регрессия качества при смене модели | Critical | Nightly eval + блокировка релиза | ⏳ C-07 |
-| Qdrant недоступен — поиск парализован | Critical | Degraded mode (lex-only) + `degraded` flag | ⏳ C-09 |
-| High-cardinality tenant фильтры медленны | Critical | Push-down в Postgres | ⏳ C-10 |
-| Outbox переполняется при длительном сбое | Critical | 202 Accepted throttle + full reindex по watermark | ⏳ C-11 |
-| «Пузырь фильтров» от персонализации | PR | MMR diversification + adaptive `λ` | ⏳ PR-04 |
-| Миграция embedding-модели даёт регрессию | PR | Канареечный reindex + snapshot + A/B | ⏳ PR-07 |
-| GDPR / privacy для `profile_vector` | PR | Агрегат (не восстанавливает клики), retention 90 дней, GDPR-delete | ⏳ PR-01 |
+| Reranker деградирует под нагрузкой | Critical | Circuit breaker + speculative rerank + `timeout_ms` | ✅ C-03, C-04, C-05 (код; DoD: PS-20) |
+| Регрессия качества при смене модели | Critical | Nightly eval + блокировка релиза | ✅ C-07 (код; DoD: PS-20) |
+| Qdrant недоступен — поиск парализован | Critical | Degraded mode (lex-only) + `degraded` flag | ✅ C-09 (код; DoD: PS-20) |
+| High-cardinality tenant фильтры медленны | Critical | Push-down в Postgres | ✅ C-10 (код; DoD: PS-20) |
+| Outbox переполняется при длительном сбое | Critical | 202 Accepted throttle + full reindex по watermark | ✅ C-11 (код; DoD: PS-20) |
+| «Пузырь фильтров» от персонализации | PR | MMR diversification + adaptive `λ` | ✅ PR-04 |
+| Миграция embedding-модели даёт регрессию | PR | Канареечный reindex + snapshot + A/B | ✅ PR-07 |
+| GDPR / privacy для `profile_vector` | PR | Агрегат (не восстанавливает клики), retention 90 дней, GDPR-delete | ✅ PR-01, PS-06 |
 | LambdaMART overfit на исторических данных | Improvements | Weekly переобучение, holdout, A/B перед rollout | ⏳ IM-01 |
 | CDC усложняет операционную модель | Improvements | Миграция только по триггеру; outbox остаётся safety net | ⏳ IM-11 |
 | Tier C `write_consistency=1` теряет данные | Improvements | Зафиксировано в SLA; переход на Tier B для критичных free | ⏳ IM-04 |
 | Потеря задачи в Redis Streams | MVP | Reconciler подбирает по `next_retry_at <= now()` | ✅ P-13 |
 | Дублирующая обработка (Reconciler + Worker) | MVP | `FOR UPDATE SKIP LOCKED` + идемпотентный upsert | ✅ P-13 |
-| High `pending_count` в outbox | MVP / Critical | Adaptive throttle → full reindex по watermark | ⏳ C-11 |
-| Qdrant потерян полностью | MVP / PR | Full reindex из Postgres; reconciler догоняет | ⏳ PR-07 |
-| Redis cache miss avalanche | PR | Negative cache (60 сек TTL на `null`); staggered TTL | ⏳ PR-15 |
+| High `pending_count` в outbox | MVP / Critical | Adaptive throttle → full reindex по watermark | ✅ C-11 (код; DoD: PS-20) |
+| Qdrant потерян полностью | MVP / PR | Full reindex из Postgres; reconciler догоняет | ✅ PR-07 |
+| Redis cache miss avalanche | PR | Negative cache (60 сек TTL на `null`); staggered TTL | ✅ PR-15 |
 | Postgres bloat | Improvements | Регулярный `VACUUM ANALYZE`; мониторинг `pg_stat_user_tables`; hash-партиционирование | ⏳ IM-05 |
-| Cold-start пользователя | PR | Pure fusion; history-aware boost; `α=0.5` для быстрого обучения | ⏳ PR-01 |
-| Cross-lingual поиск ошибается на редких языках | PR | Fallback на лексический канал при `langdetect confidence < 0.7`; LaBSE как альтернатива | ⏳ PR-12 |
-| Длинные документы теряют детали | PR | Асимметричное индексирование: chunking по 512 с overlap 50 | ⏳ PR-13 |
-| Структурированные документы | PR | Взвешенное среднее: title × 3, abstract × 2, body × 1 | ⏳ PR-13 |
-| Mixed-language запросы | PR | Token-level language detection; два параллельных ts-запроса через `tsquery &&` | ⏳ PR-12 |
+| Cold-start пользователя | PR | Pure fusion; history-aware boost; `α=0.5` для быстрого обучения | ✅ PR-01, PS-04/PS-05 |
+| Cross-lingual поиск ошибается на редких языках | PR | Fallback на лексический канал при `langdetect confidence < 0.7`; LaBSE как альтернатива | ✅ PR-12 (код; DoD: PS-20) |
+| Длинные документы теряют детали | PR | Асимметричное индексирование: chunking по 512 с overlap 50 | ✅ PR-13 |
+| Структурированные документы | PR | Взвешенное среднее: title × 3, abstract × 2, body × 1 | ✅ PR-13 |
+| Mixed-language запросы | PR | Token-level language detection; два параллельных ts-запроса через `tsquery &&` | ✅ PR-12 (код; DoD: PS-20) |
 
 ---
 
@@ -501,18 +505,24 @@ Production-Ready
 
 | Метрика | Цель | Текущее |
 |---|---|---|
+> **Сверка PS-19:** ниже приведены фактические значения по коду/тестам в репозитории (не Prometheus-замеры продакшена). Формальный перевод фаз в `done` — только после PS-20.
+
+| Метрика | Цель | Текущее |
+|---|---|---|
 | `roadmap_components_total{phase="mvp"}` | 18 | 18 ✅ |
-| `roadmap_components_total{phase="critical"}` | 10 | 0 ⏳ |
-| `roadmap_components_total{phase="production_ready"}` | 15 | 0 ⏳ |
-| `roadmap_components_total{phase="improvements"}` | 13 | 0 (trigger-based) ⏳ |
+| `roadmap_components_total{phase="critical"}` | 10 | 10 ✅ |
+| `roadmap_components_total{phase="production_ready"}` | 15 | 15 ✅ |
+| `roadmap_components_total{phase="improvements"}` | 13 | 13 (trigger-based) ⏳ |
 | `roadmap_components_done{phase="mvp"}` | 18 | 18 ✅ |
-| `roadmap_components_done{phase="critical"}` | 10 | 0 ⏳ |
+| `roadmap_components_done{phase="critical"}` | 10 | 10 ✅ (код; формальный DoD — PS-20) |
+| `roadmap_components_done{phase="production_ready"}` | 15 | 15 ✅ (код; формальный DoD — PS-20) |
 | `roadmap_triz_gates_done{phase="mvp"}` | 6 | 6 ✅ |
-| `roadmap_triz_gates_done{phase="critical"}` | 9 | 0 ⏳ |
-| `roadmap_triz_gates_done{phase="production_ready"}` | 15 | 0 ⏳ |
-| `roadmap_triz_gates_done{phase="improvements"}` | 8 | 0 ⏳ |
+| `roadmap_triz_gates_done{phase="critical"}` | 9 | 9 ✅ (код; PS-20) |
+| `roadmap_triz_gates_done{phase="production_ready"}` | 15 | 15 ✅ (код; PS-20) |
+| `roadmap_triz_gates_done{phase="improvements"}` | 8 | 0 (trigger-based) ⏳ |
 | `roadmap_phase_status{phase="mvp"}` | done | done ✅ |
-| `roadmap_phase_status{phase="critical"}` | in_progress | not_started ⏳ |
+| `roadmap_phase_status{phase="critical"}` | in_progress | in_progress ⏳ (код готов, DoD/NFR — PS-20) |
+| `roadmap_phase_status{phase="production_ready"}` | in_progress | in_progress ⏳ (код готов, DoD/NFR — PS-20) |
 
 ### 7.2. Критерии «фаза завершена» (ROADMAP §13.3)
 
@@ -524,27 +534,25 @@ Production-Ready
 5. DoD фазы выполнен.
 
 **MVP**: ✅ все 5 критериев выполнены.
-**Critical**: ⏳ 0/5 (требует C-00..C-14).
-**Production-Ready**: ⏳ 0/5 (требует PR-01..PR-15).
+**Critical**: ⏳ 2/5 по коду (компоненты и TRIZ-gates внедрены; NFR-замеры ≥ 2 недель, chaos green и полный DoD — PS-20).
+**Production-Ready**: ⏳ 2/5 по коду (компоненты и TRIZ-gates внедрены; NFR-замеры, chaos weekly green, zero-downtime миграция и полный DoD — PS-20).
 **Improvements**: ⏳ trigger-based, per-компонентно.
 
 ---
 
 ## 8. Приоритеты и рекомендации
 
-### 8.1. Что делать следующим (immediate next steps)
+### 8.1. Что делать следующим (immediate next steps, PS-19)
 
-1. **Запустить C-00 (Phase bootstrap)** — расширить конфиг, подготовить eval-датасет, обновить `pyproject.toml`.
-2. **Параллельно C-01 (Cross-encoder)** и **C-08 (wait_for_index)** — независимы, можно делать параллельно разными разработчиками.
-3. **C-02 → C-03 → C-04 → C-05** — выстроить пайплайн качества (последовательно).
-4. **Параллельно C-06, C-09, C-10, C-11** — изолированные расширения search/index.
-5. **C-07 (Nightly eval)** — после C-05, нужна готовая стратегия fusion.
-6. **C-12, C-13** — observability + Grafana.
-7. **C-14** — финальная приёмка.
+1. **PS-19** — синхронизировать документацию и статусы (этот документ, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, проверка ссылок).
+2. **PS-20** — финальный Stage DoD и регрессионный gate (`scripts/run_dod_check_stage.sh` + `.ps1`, CI): формальная проверка DoD/NFR Critical и Production-Ready, полный прогон integration/e2e/chaos на стеке.
+3. По завершении PS-20 перевести бейдж README в `Production-Ready` и статусы фаз в `done`.
+
+> Исторический план C-00..C-14 и PR-01..PR-15 реализован в коде; см. §2, §3 и §8.5.
 
 ### 8.2. Что НЕ делать сейчас (scope guard)
 
-Все задачи Production-Ready (PR-01..PR-15) и Improvements (IM-01..IM-13) — **заблокированы** до завершения Critical. Исключения (ROADMAP §8.3 — изолированные компоненты, можно в любой момент):
+**Историческое ограничение:** до PS-19 задачи Production-Ready считались заблокированными Critical; к настоящему моменту код PR-01..PR-15 реализован, формальная приёмка — в PS-20. Задачи Improvements (IM-01..IM-13) остаются **trigger-based** и запускаются только по достижении триггеров ROADMAP §6. Исключения из исторического правила (ROADMAP §8.3 — изолированные компоненты, можно в любой момент):
 
 - **PR-14** (Schema drift контракт-тесты) — добавляется в CI в любой момент, не зависит от Critical.
 - **PR-15** (Negative cache) — добавляется в `EmbeddingCache` в любой момент.
@@ -569,7 +577,7 @@ Production-Ready
 | **PS-02** | API hardening | P0 | PS-01 | ✅ done (`app/api/middleware/security.py`, `app/api/errors.py`, `app/services/rate_limiter.py`, безопасные дефолты `config.py`, токен на `/metrics`, тесты) |
 | **PS-03** | Privacy/PII и retention | P0 | — | ✅ done (`app/utils/pii.py`, keyed-HMAC `query_hash` по умолчанию, `PII_HASH_KEY`, redaction логов/спанов, retention-поток, тесты) |
 | **PS-04** | Персонализация: реальные эмбеддинги документов | P0 | — | ✅ done (`get_live_by_id`, `EmbeddingService.embed_document_vector`, EMA без `np.random`, метрика ошибок, `pgvector_literal`, тесты) |
-| PS-05 | Надёжное фоновое обновление профиля | P0 | PS-04 | ⏳ pending |
+| PS-05 | Надёжное фоновое обновление профиля | P0 | PS-04 | ✅ код (`app/services/profile_worker.py`, commit `e39ef2f`, Redis Streams + `profile_update_state`; полный Docker-прогон — PS-20) |
 | **PS-06** | Реальные GDPR endpoints `users` | P0 | PS-01, PS-04 | ✅ done (реальные `UserProfileResponse`/`GdprDeleteResponse`, tenant boundary, `gdpr_deletes_total`, unit+integration тесты, docs) |
 | **PS-07** | Инкрементальные фасеты | P1 | — | ✅ done (`IncrementalFacets`, tenant-scoped Redis-кэш `facets:{tenant_id}:{query_hash}:{page}`, TTL 600 с, incremental merge, метрики, тесты) |
 | **PS-08** | Починка chaos-тестов и раннера | P1 | — | ✅ done (`ChaosConfig` + `ensure_non_production`, реальные фикстуры/сценарии `tests/chaos/*`, рабочий `scripts/run_chaos_weekly.py`, маркеры `chaos`/`e2e`) |
@@ -583,7 +591,7 @@ Production-Ready
 | **PS-16** | Production-конфиг и настройки БД | P0 | — | ✅ done (пул/таймауты в `config.py` + `session.py`/`redis_client.py`/`qdrant_client.py`, fail-fast prod-валидация `AppConfig`, `.env.example`, README-чеклист, тесты) |
 | **PS-17** | Плановые maintenance-задачи в deployment | P1 | PS-16 | ✅ done (`app/workers/scheduler.py`, `SchedulerConfig`, compose-сервис `scheduler` профиля `app`, advisory locks `pg_try_advisory_lock`, метрики `scheduler_job_*`, нормализация legacy-партиций 007 в ревизии `015`, unit/integration-тесты, README + `docs/maintenance_scheduler.md`) |
 | **PS-18** | Observability: кардинальность метрик, алерты, PII | P2 | PS-03 | ✅ done (bounded labels вместо `tenant_id`/`experiment_id`/`migration_id`/`session:<id>`, `readiness_check_status`, `X-Request-ID` validation, `monitoring/prometheus/alerts.yml`, 19 алертов, `docs/observability.md`, unit-тесты, CI `promtool`) |
-| PS-19 | Синхронизация документации и статусов | P1 | PS-01..PS-18 | ⏳ pending |
+| PS-19 | Синхронизация документации и статусов | P1 | PS-01..PS-18 | ✅ done (README/BACKLOG/CONTRIBUTING/SECURITY/CHANGELOG/analitics/README, `scripts/check_markdown_links.py` + CI `docs-links`, см. ниже) |
 | PS-20 | Stage DoD и регрессионный gate | P1 | PS-01..PS-19 | ⏳ pending |
 
 **Исправление CI coverage gate (после PS-15)**: по логам прогонов `52100660471` и `52316320035` причиной падения шага `Unit + contract coverage` были: (1) `RERANKER_MOCK_MODE: "true"` на уровне job `coverage` в `.github/workflows/ci.yml` → `TestRerankerConfig::test_default_values` получал `mock_mode=True` вместо ожидаемого `False` (в job `unit` без этой переменной тест проходил); (2) статистический флак `TestABTestingService::test_assign_variant_distribution_equal_weights` (573 против 500 при допуске ±50 на 1000 случайных `uuid4()`). Исправлено: `RERANKER_MOCK_MODE` перенесён в `env` шага `Integration fast coverage`, тест дефолтов очищает `RERANKER_*` через `monkeypatch`, распределительные тесты A/B используют детерминированные `UUID(int=i)`. Дополнительно оптимизирован `app/search/diversify.py::_greedy_select` (предвычисление матрицы попарной близости и `np.maximum` вместо повторных matmul/`vstack`), а `test_performance_smoke` замеряет медиану 5 прогонов с coverage-aware бюджетом (25 мс под `coverage`, 5 мс без него); семантика MMR проверена на эквивалентность прежней реализации.
@@ -622,14 +630,20 @@ Production-Ready
 
 **PS-18 evidence**: `ruff check app/ tests/ scripts/` (All checks passed), `ruff format --check app/ tests/ scripts/` (235 файлов), `mypy app/` (117 файлов, 0 ошибок), `pytest tests/unit/ tests/contract/ tests/test_smoke.py -m "not slow" --cov=app` (867 passed, 4 skipped, 29 deselected, coverage 74.06% ≥ 72.6%; в первом прогоне сработал известный перф-флак `test_mmr_diversify_test.py::TestMMRDiversify::test_performance_smoke`, при повторном запуске и в финальном прогоне passed), PyYAML-валидация `monitoring/prometheus/{alerts,prometheus}.yml`, `docker-compose.yml`, `.github/workflows/ci.yml` и JSON-валидация 11 дашбордов. Убраны unbounded labels `tenant_id` (6 метрик), `experiment_id`, `migration_id`, `collection`, unbounded `context_key` (`context_type_label` → `default|time_of_day|device|session`); исправлен существующий баг несовпадения label-набора `contextual_profile_used_total`. Добавлен `readiness_check_status{dependency}` в `HealthChecker.run_all` (readiness postgres/qdrant/redis для Prometheus, т.к. `/health/ready` исключён из `http_requests_total`). `RequestIDMiddleware` валидирует входящий `X-Request-ID` по `[A-Za-z0-9._-]{1,64}`, иначе генерирует UUID4 без логирования сырого заголовка. Создан `monitoring/prometheus/alerts.yml` (19 правил: availability/readiness, outbox/dead letters, circuit breaker/degraded, eval, cache, scheduler, 5xx/p99/rate limit), подключён через `rule_files` в `prometheus.yml` и volume в `docker-compose.yml`; job `prometheus-rules` в `.github/workflows/ci.yml` запускает `promtool check rules` (локально `promtool`/Docker недоступны, поэтому rules дополнительно проверяются unit-тестом `TestAlertRules`). Обновлены дашборды (убраны ссылки на удалённые labels, добавлены панели scheduler/rate limit; починены 2 ранее невалидных JSON с дублирующим `fieldConfig`), создан `docs/observability.md`, обновлены `README.md` и `AGENTS.md`. Новые тесты: `tests/unit/test_request_id_test.py`, расширен `tests/unit/test_metrics_test.py` (forbidden labels, cardinality smoke на 100 тенантов, bounded values, alerts wiring, dashboard scan).
 
+**PS-19 evidence**: статусы сверены с кодом, git-историей (`C-00..C-14`, `PR-00..PR-15`, `e39ef2f` для PS-05) и тестами: Critical 10/10 и Production-Ready 15/15 компонентов + 6/9/15 TRIZ-gates MVP/Critical/PR внедрены в код; формальный DoD/NFR и полный CI-прогон вынесены в PS-20, поэтому статус фаз — `код (DoD: PS-20)`, а бейдж README изменён на `Production Stage hardening in progress`. Исправлены завышенные/устаревшие статусы: §0.1/§0.2/§2/§3/§6/§7, PS-05 (`⏳ pending` → `✅ код`), PR-01/PR-06/PR-09/PR-12 (`pending` → `✅ код`), PR-11 уточнён ссылкой на PS-07; README больше не заявляет «production-ready out of the box», «chaos weekly» и персонализацию без оговорок; `analitics/README.md` §15/§16 обновлены; `SECURITY.md` и `CHANGELOG.md` связаны из README/CONTRIBUTING; добавлен `scripts/check_markdown_links.py` (относительные ссылки + якоря) с unit-тестом и job `docs-links` в `.github/workflows/ci.yml`; исправлены битые ссылки (`../../issues` в README, `download/CRITICAL-PROMPTS.md` в §9). Исторические `*-PROMPTS.md` не переписывались. Проверки: `ruff check app/ oriahs/ tests/ scripts/`, `ruff format --check app/ oriahs/ tests/ scripts/` (241 файл), `mypy app/ oriahs/` (120 файлов), `python scripts/check_markdown_links.py` (21 документ, включая якоря, 0 битых ссылок), `pytest tests/unit/test_markdown_links_test.py` (3/3), PyYAML-валидация 8 workflow-файлов, `pytest tests/unit/ tests/test_smoke.py tests/contract/ -m "not slow"` — 877 passed, 4 skipped, 29 deselected, 1 известный environment-зависимый перф-флак `test_mmr_diversify_test.py::TestMMRDiversify::test_performance_smoke` (6.8 мс против бюджета 5 мс на этой машине; не относится к PS-19). Docker-зависимые integration/e2e/chaos и NFR-замеры локально не выполнялись (нет рабочего Docker), поэтому PS-20 остаётся открытым.
+
 ---
 
 ## 9. Ссылки на источники
 
-- **ARCHITECT.md** (`analitics/ARCHITECT.md`) — v2.0, TRIZ-applied, источник истины для архитектуры.
-- **ROADMAP.md** (`analitics/ROADMAP.md`) — v1.0, источник фаз, NFR-таргетов, TRIZ-gates, exit criteria.
-- **MVP-PROMPTS.md** (`analitics/MVP-PROMPTS.md`) — v1.0, промпты P-00..P-17.
-- **CRITICAL-PROMPTS.md** (`download/CRITICAL-PROMPTS.md`) — v1.0, промпты C-00..C-14.
+- **ARCHITECT.md** (`./ARCHITECT.md`) — v2.0, TRIZ-applied, источник истины для архитектуры.
+- **ROADMAP.md** (`./ROADMAP.md`) — v1.0, источник фаз, NFR-таргетов, TRIZ-gates, exit criteria.
+- **MVP-PROMPTS.md** (`./MVP-PROMPTS.md`) — v1.0, промпты P-00..P-17.
+- **CRITICAL-PROMPTS.md** (`./CRITICAL-PROMPTS.md`) — v1.0, промпты C-00..C-14.
+- **PROD-PROMPTS.md** (`./PROD-PROMPTS.md`) — промпты PR-00..PR-15.
+- **PROD-STAGE-PROMPTS.md** (`./PROD-STAGE-PROMPTS.md`) — промпты PS-01..PS-20 (Production Stage hardening, §8.5 этого документа).
+- **BUGFIXES-PROMPTS.md** (`./BUGFIXES-PROMPTS.md`) — пост-ревью дефекты.
+- **SECURITY.md** (`../SECURITY.md`) — политика раскрытия уязвимостей и supply-chain.
 - **BACKLOG.md** (этот документ) — v1.0, сводный трекинг задач.
 
 ---

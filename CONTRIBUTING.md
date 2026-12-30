@@ -204,6 +204,7 @@ OriaHS follows a strict phase model. This means:
 | `C-XX` | Critical | C-00, C-01, ..., C-14 |
 | `PR-XX` | Production-Ready | PR-00, PR-01, ..., PR-15 |
 | `IM-XX` | Improvements (trigger-based) | IM-01, ..., IM-13 |
+| `PS-XX` | Production Stage hardening | PS-01, ..., PS-20 ([`analitics/PROD-STAGE-PROMPTS.md`](./analitics/PROD-STAGE-PROMPTS.md)) |
 
 ### What to do when you take a task
 
@@ -230,10 +231,21 @@ uv run mypy app/
 # Tests (unit + integration + e2e)
 uv run pytest
 
+# Documentation links (PS-19)
+python scripts/check_markdown_links.py
+
 # DoD checks of the corresponding phase
 ./scripts/run_dod_check.sh              # MVP DoD (P-17)
 ./scripts/run_dod_check_critical.sh     # Critical DoD (C-14) + NFR
 ```
+
+CI additionally runs `promtool check rules` (`.github/workflows/ci.yml`), supply-chain checks
+(`pip-audit`, `gitleaks`, `Trivy`, Syft SBOM in `.github/workflows/security.yml`), installer smoke
+tests, and full stack / e2e / chaos / nightly-eval suites in `.github/workflows/nightly.yml`.
+Security fixes follow [`SECURITY.md`](./SECURITY.md) — **never** open a public issue for a
+vulnerability. Every user-facing change needs an entry in [`CHANGELOG.md`](./CHANGELOG.md), and
+task statuses in [`analitics/BACKLOG.md`](./analitics/BACKLOG.md) must reflect test/CI evidence
+(never mark `done` without green tests/CI; see PS-19).
 
 ### Test structure
 
@@ -343,15 +355,17 @@ docs: optimize AGENTS.md for agent efficiency (20/80)
 2. ✅ Run the linters and tests (see above).
 3. ✅ Run the DoD check of the corresponding phase.
 4. ✅ If you change the API/schema — update `.env.example`, `app/config.py`, the migrations.
-5. ✅ If you add a metric — update the Grafana dashboard.
+5. ✅ If you add a metric — update the Grafana dashboard and observe the label policy in [`docs/observability.md`](./docs/observability.md).
 6. ✅ If you change `QdrantPayload` — update the schema drift contract tests.
+7. ✅ If you touch docs or add links — `python scripts/check_markdown_links.py` must pass.
+8. ✅ If you change user-facing behavior or statuses — update [`CHANGELOG.md`](./CHANGELOG.md) and [`analitics/BACKLOG.md`](./analitics/BACKLOG.md) with evidence; for security issues follow [`SECURITY.md`](./SECURITY.md).
 
 ### PR template
 
 ```markdown
 ## 📋 Description
 
-Implements [Task ID] from phase [MVP / Critical / Production-Ready].
+Implements [Task ID] from phase [MVP / Critical / Production-Ready / Production Stage (PS-XX)].
 Refs: `analitics/ROADMAP.md` §X.X, `analitics/ARCHITECT.md` §X.X.
 
 ## 🔧 What changed
@@ -367,6 +381,7 @@ Refs: `analitics/ROADMAP.md` §X.X, `analitics/ARCHITECT.md` §X.X.
 - [x] `uv run ruff check app/ tests/ scripts/` — green
 - [x] `uv run mypy app/` — green
 - [x] `uv run pytest` — green
+- [x] `python scripts/check_markdown_links.py` — green (for doc/link changes)
 - [x] `./scripts/run_dod_check_critical.sh` — green (for the Critical phase)
 - [x] NFR target verified manually (latency p99 on dataset X = Y ms)
 
@@ -451,6 +466,8 @@ When changing the architecture or adding a component — update the correspondin
 | [`analitics/BUGFIXES-PROMPTS.md`](./analitics/BUGFIXES-PROMPTS.md) | Bugfix prompts | for non-standard bugfixes |
 | [`README.md`](./README.md) | External overview | when changing features, stack, quick start |
 | [`AGENTS.md`](./AGENTS.md) | Guide for AI agents | when changing agent processes |
+| [`SECURITY.md`](./SECURITY.md) | Supported versions, private disclosure, SLA, supply-chain | when changing security policy or dependencies |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Release history and SemVer rules | for every user-facing change |
 
 ---
 

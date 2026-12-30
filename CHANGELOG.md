@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ### Changed
 - Moved `pytest-mock` out of runtime dependencies into the `dev` group.
 - Heavy ML imports are now lazy so a base install can import the facade.
+- Documentation and phase statuses synchronized with code (`PS-19`): README status badge is now
+  «Production Stage hardening in progress» until the PS-20 DoD gate, `analitics/BACKLOG.md`
+  reflects implemented Critical/Production-Ready components and TRIZ gates (formal DoD/NFR in PS-20),
+  `SECURITY.md` and `CHANGELOG.md` are linked from README/CONTRIBUTING, and a relative
+  markdown-link check (`scripts/check_markdown_links.py`) runs in CI.
 
 ### Fixed
 - CI `Coverage gate` no longer fails on unit tests: `RERANKER_MOCK_MODE=true` is
