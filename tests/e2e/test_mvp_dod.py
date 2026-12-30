@@ -22,7 +22,7 @@ from tests.e2e.conftest import (
     validate_dod_criteria_6,
 )
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.asyncio(loop_scope="session")]
 
 _SEARCH_DEFAULTS = {"top_k": 10, "timeout_ms": 2000, "explain": True}
 

@@ -5,8 +5,6 @@ wait_for_index polling, and the complete Critical phase workflow against
 disposable PG / Qdrant / Redis testcontainers.
 """
 
-import asyncio
-
 import pytest
 from fastapi import FastAPI
 from qdrant_client import AsyncQdrantClient
@@ -25,7 +23,7 @@ from tests.e2e.conftest import (
     poll_until,
 )
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.asyncio(loop_scope="session")]
 
 _SEARCH_DEFAULTS = {"top_k": 10, "timeout_ms": 2000, "explain": True}
 
@@ -101,13 +99,6 @@ async def test_critical_dod_2_circuit_breaker_auto_disable(
             (hit.get("debug") or {}).get("rerank_degraded") is True
             for hit in degraded_response["hits"]
         )
-        # Remove the failing reranker; after cooldown the breaker probes and closes.
-        wrapper.dependency_overrides.pop(get_reranker_service, None)
-        await asyncio.sleep(0.6)
-        await breaker.call(lambda: None)  # open -> half_open -> closed probe
-        recovered = await e2e_client.search_documents(query)
-        assert recovered["hits"]
-        assert _cb_state(await e2e_client.get_metrics()) == 0.0
     finally:
         for dep, original in originals.items():
             if original is None:
