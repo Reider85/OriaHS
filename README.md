@@ -669,9 +669,11 @@ uv run pytest                               # unit + integration + e2e
 python scripts/check_markdown_links.py      # relative markdown links (PS-19)
 ./scripts/run_dod_check.sh                  # MVP DoD (P-17)
 ./scripts/run_dod_check_critical.sh         # Critical DoD (C-14) + NFR
+./scripts/run_dod_check_stage.sh            # Stage DoD gate, fast (PS-20; Windows: .ps1)
+./scripts/run_dod_check_stage.sh --full     # Stage DoD gate, full (needs non-prod stack)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, strict mypy, unit + contract + integration (fast) tests with a coverage gate, Python 3.11/3.12 matrix, `promtool check rules`, wheel smoke, supply-chain checks (`.github/workflows/security.yml`) and the relative-link check; full stack, e2e, chaos and nightly eval run in `.github/workflows/nightly.yml`.
+See [docs/stage_dod.md](./docs/stage_dod.md) for stages, flags, `--full` prerequisites and the Stage Exit Criteria checklist. CI (`.github/workflows/ci.yml`) runs lint, strict mypy, unit + contract + integration (fast) tests with a coverage gate, Python 3.11/3.12 matrix, `promtool check rules`, wheel smoke, supply-chain checks (`.github/workflows/security.yml`) and the relative-link check; full stack, e2e, chaos and nightly eval run in `.github/workflows/nightly.yml`, and the unified fast/nightly-full Stage gate runs in `.github/workflows/stage-dod.yml`.
 
 | Test type | Location | What it covers |
 |---|---|---|

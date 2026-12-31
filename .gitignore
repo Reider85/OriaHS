@@ -20,3 +20,7 @@ __pycache__/
 *.log
 htmlcov/
 .coverage
+reports/
+dist/
+scripts/logs/
+chaos_reports/

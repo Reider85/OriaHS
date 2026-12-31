@@ -15,6 +15,8 @@ uv run mypy app/                # typecheck (strict, pydantic plugin)
 uv run pytest                   # all tests
 uv run pytest tests/unit/       # unit only (no infra needed)
 uv run pytest -m "not slow"     # skip slow/docker tests
+./scripts/run_dod_check_stage.sh          # Stage DoD gate, fast (PS-20; Windows: .ps1)
+./scripts/run_dod_check_stage.sh --full   # Stage DoD gate, full (needs non-prod stack)
 ```
 
 Order matters: **lint → typecheck → test**.
@@ -27,6 +29,9 @@ uv run ruff check app/ tests/ scripts/ && uv run mypy app/ && uv run pytest test
 
 # Single area (example: search)
 uv run pytest tests/unit/test_search_orchestrator_test.py tests/unit/test_rrf_fusion_test.py -v
+
+# Stage DoD gate (PS-20: --full on a disposable non-prod stack)
+bash scripts/run_dod_check_stage.sh --skip-docker
 
 # Integration (needs docker)
 uv run pytest tests/integration/ -m "not slow"
@@ -108,7 +113,7 @@ Key entry points:
 | `docs/observability.md` | PS-18 metric/label policy, alert rules and thresholds, dashboards. |
 | `SECURITY.md`, `CHANGELOG.md` | Vulnerability disclosure / supply-chain policy (PS-11, PS-19) and release history (PS-12). |
 
-Statuses in `analitics/BACKLOG.md` are synchronized with code and CI evidence (PS-19); `README.md` keeps the honest `Production Stage hardening in progress` badge until the PS-20 DoD gate. Validate relative links with `uv run python scripts/check_markdown_links.py`.
+Statuses in `analitics/BACKLOG.md` are synchronized with code and CI evidence (PS-19); `README.md` keeps the honest `Production Stage hardening in progress` badge until the PS-20 DoD gate is green on `--full` (see `docs/stage_dod.md` and `.github/workflows/stage-dod.yml`). Validate relative links with `uv run python scripts/check_markdown_links.py`.
 
 ## Conventions
 

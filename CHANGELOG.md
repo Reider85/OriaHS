@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
   API key printed once, plus `docs/installer.md` and an `installer-smoke` CI job.
 - Optional `REDIS_PASSWORD` support in `RedisConfig.dsn` for authenticated Redis
   containers deployed by the installers (dev default unchanged).
+- Unified Stage Definition of Done gate (`PS-20`): `scripts/run_dod_check_stage.sh`,
+  `scripts/run_dod_check_stage.ps1` (both delegating to `scripts/stage_dod_gate.py`),
+  `.github/workflows/stage-dod.yml` (fast PR gate + nightly/manual `--full` gate +
+  Windows parity), `docs/stage_dod.md` with the Stage Exit Criteria checklist, and
+  `tests/unit/test_stage_dod_gate_test.py`.
 
 ### Changed
 - Moved `pytest-mock` out of runtime dependencies into the `dev` group.

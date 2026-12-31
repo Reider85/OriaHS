@@ -237,9 +237,11 @@ python scripts/check_markdown_links.py
 # DoD checks of the corresponding phase
 ./scripts/run_dod_check.sh              # MVP DoD (P-17)
 ./scripts/run_dod_check_critical.sh     # Critical DoD (C-14) + NFR
+./scripts/run_dod_check_stage.sh        # Stage DoD gate, fast (PS-20; Windows: .ps1)
+./scripts/run_dod_check_stage.sh --full # Stage DoD gate, full (non-prod stack required)
 ```
 
-CI additionally runs `promtool check rules` (`.github/workflows/ci.yml`), supply-chain checks
+See [`docs/stage_dod.md`](./docs/stage_dod.md) for the unified PS-20 gate flags, reports and Stage Exit Criteria. CI additionally runs `promtool check rules` (`.github/workflows/ci.yml`), supply-chain checks
 (`pip-audit`, `gitleaks`, `Trivy`, Syft SBOM in `.github/workflows/security.yml`), installer smoke
 tests, and full stack / e2e / chaos / nightly-eval suites in `.github/workflows/nightly.yml`.
 Security fixes follow [`SECURITY.md`](./SECURITY.md) — **never** open a public issue for a
@@ -383,6 +385,7 @@ Refs: `analitics/ROADMAP.md` §X.X, `analitics/ARCHITECT.md` §X.X.
 - [x] `uv run pytest` — green
 - [x] `python scripts/check_markdown_links.py` — green (for doc/link changes)
 - [x] `./scripts/run_dod_check_critical.sh` — green (for the Critical phase)
+- [x] `./scripts/run_dod_check_stage.sh` — green (PS-20 stage gate; `--full` for release acceptance)
 - [x] NFR target verified manually (latency p99 on dataset X = Y ms)
 
 ## 📸 Screenshots / metrics
