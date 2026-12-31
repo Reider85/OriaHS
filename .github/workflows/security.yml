@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare reports directory
         run: mkdir -p reports
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build image locally (no push)
         uses: docker/build-push-action@v6
         with:
