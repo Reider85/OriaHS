@@ -61,11 +61,19 @@ async def test_kill_qdrant_degraded_mode(
             assert span.attributes.get("qdrant_killed") is True
 
     # Postcondition after restore (Qdrant container started by qdrant_fault).
-    recovered = await client.post("/search", json=mock_query)
-    assert recovered.status_code == 200, recovered.text
-    recovery_result = recovered.json()
-    assert recovery_result["degraded"] is False
-    assert recovery_result["total_vector"] > 0
+    # A pooled connection may observe a single transient error right after the
+    # container comes back, so poll until the vector channel is healthy again.
+    deadline = time.monotonic() + 30
+    recovery_result: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        recovered = await client.post("/search", json=mock_query)
+        assert recovered.status_code == 200, recovered.text
+        recovery_result = recovered.json()
+        if recovery_result["degraded"] is False and recovery_result["total_vector"] > 0:
+            break
+        await asyncio.sleep(0.5)
+    assert recovery_result.get("degraded") is False, "Qdrant did not recover after restart"
+    assert recovery_result.get("total_vector", 0) > 0
     assert len(recovery_result["hits"]) >= len(result["hits"])
 
 

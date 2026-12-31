@@ -210,6 +210,18 @@ class TestFastTextLangId:
                 mock_detect.assert_called_once_with("hello world")
 
     @pytest.mark.asyncio
+    async def test_langdetect_fallback_is_deterministic(self):
+        """Test fallback to langdetect is deterministic for short Cyrillic text."""
+        langid = FastTextLangId()
+
+        with patch.object(langid, "_ensure_model", side_effect=RuntimeError("No model")):
+            results = [
+                await langid.detect("Привет мир Как дела сегодня на земле?") for _ in range(10)
+            ]
+
+        assert {lang for lang, _ in results} == {"ru"}
+
+    @pytest.mark.asyncio
     async def test_detect_with_fallback_failure(self):
         """Test final fallback when all detection methods fail."""
         langid = FastTextLangId()

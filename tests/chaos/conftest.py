@@ -76,6 +76,17 @@ def _port_open(host: str, port: int, timeout: float = 2.0) -> bool:
         return False
 
 
+def _qdrant_ready(host: str, port: int, timeout: float = 2.0) -> bool:
+    """Return True once Qdrant answers its readiness endpoint with HTTP 200."""
+    from urllib.request import urlopen
+
+    try:
+        with urlopen(f"http://{host}:{port}/readyz", timeout=timeout) as response:
+            return int(response.status) == 200
+    except OSError:
+        return False
+
+
 def _docker_error(containers: list[str]) -> str | None:
     """Return a human-readable reason if required containers are not running."""
     try:
@@ -382,12 +393,11 @@ def prometheus_sample():
         exact = REGISTRY.get_sample_value(name, labels)
         if exact is not None or labels is None:
             return exact or 0.0
-        # Metrics such as circuit_breaker_opened_total have a `reason` label;
-        # tests filter by `component` only, so aggregate matching series.
+        # Metrics such as circuit_breaker_opened_total have a `reason` label and
+        # a Counter `metric.name` without the `_total` suffix; tests filter by
+        # `component` only, so aggregate matching samples by sample name.
         total = 0.0
         for metric in REGISTRY.collect():
-            if metric.name != name:
-                continue
             for sample in metric.samples:
                 if sample.name != name:
                     continue
@@ -451,8 +461,12 @@ def qdrant_fault(
             if stopped:
                 result = await docker_run(qdrant_restore_command)
                 assert result.returncode == 0, f"Failed to restore Qdrant: {result.stderr}"
-                for _ in range(60):
-                    if _port_open(chaos_config.qdrant_host, chaos_config.qdrant_port):
+                for _ in range(120):
+                    if await asyncio.to_thread(
+                        _qdrant_ready,
+                        chaos_config.qdrant_host,
+                        chaos_config.qdrant_port,
+                    ):
                         break
                     await asyncio.sleep(0.5)
                 else:

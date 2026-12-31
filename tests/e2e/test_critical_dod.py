@@ -23,7 +23,7 @@ from tests.e2e.conftest import (
     poll_until,
 )
 
-pytestmark = [pytest.mark.e2e, pytest.mark.asyncio(loop_scope="session")]
+pytestmark = pytest.mark.e2e
 
 _SEARCH_DEFAULTS = {"top_k": 10, "timeout_ms": 2000, "explain": True}
 

@@ -15,10 +15,15 @@ from typing import Any
 
 import aiofiles
 import langdetect
+from langdetect import DetectorFactory
 from structlog import get_logger
 
 from app.config import settings
 from app.utils.normalization import normalize_nfc
+
+# langdetect randomizes its guesses unless the seed is fixed; short Cyrillic
+# samples otherwise flip between ru/mk/bg across processes (flaky on CI).
+DetectorFactory.seed = 0
 
 logger = get_logger(__name__)
 
