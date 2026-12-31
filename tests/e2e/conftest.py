@@ -311,6 +311,7 @@ async def wired_app_with_qdrant(
     # to the event loop of the first test that touched them. Tests run on a
     # fresh function-scoped loop, so bind them to this test's Redis/embeddings.
     from app.api.routes import search as search_routes
+    from app.search import orchestrator as orchestrator_module
 
     test_cache = EmbeddingCache(async_redis)
     test_embedding_service = EmbeddingService(config=settings.embedding, cache=test_cache)
@@ -325,6 +326,7 @@ async def wired_app_with_qdrant(
             "_get_embedding_service",
             lambda: test_embedding_service,
         ),
+        patch.object(orchestrator_module, "get_redis_client", lambda: async_redis),
     ):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             yield engine, client, TestReconcilerWorker(), TestDigestWorker()
