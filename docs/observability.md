@@ -84,8 +84,9 @@ Prometheus-метки должны происходить из **малого ф
 В CI (`.github/workflows/ci.yml`, job `prometheus-rules`) и локально при наличии Docker:
 
 ```bash
-docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
-  prom/prometheus:v2.54.1 promtool check rules /etc/prometheus/alerts.yml
+docker run --rm --entrypoint /bin/promtool \
+  -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+  prom/prometheus:v2.54.1 check rules /etc/prometheus/alerts.yml
 ```
 
 Без Docker структура правил, покрытие сигналов и подключение в Prometheus/compose/CI проверяются unit-тестом `tests/unit/test_metrics_test.py::TestAlertRules`.

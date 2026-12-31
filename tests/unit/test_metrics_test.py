@@ -483,7 +483,9 @@ class TestAlertRules:
         compose = yaml.safe_load(self.COMPOSE.read_text(encoding="utf-8"))
         volumes = compose["services"]["prometheus"]["volumes"]
         assert "./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" in volumes
-        assert "promtool check rules" in self.CI.read_text(encoding="utf-8")
+        ci = self.CI.read_text(encoding="utf-8")
+        assert "--entrypoint /bin/promtool" in ci
+        assert "check rules /etc/prometheus/alerts.yml" in ci
 
     def test_dashboards_have_no_removed_label_references(self) -> None:
         forbidden = {"tenant_id", "experiment_id", "migration_id", "user_id", "request_id"}
