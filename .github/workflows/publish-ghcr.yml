@@ -39,7 +39,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Build image without pushing
         uses: docker/build-push-action@v6
@@ -65,7 +65,7 @@ jobs:
       attestations: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # GHCR/Docker require lowercase repository names; GitHub owner may be mixed case.
       - name: Normalize GHCR image name

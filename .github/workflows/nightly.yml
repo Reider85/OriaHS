@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -63,7 +63,7 @@ jobs:
       # CI runners cannot reach dl.fbaipublicfiles.com (HTTP 403); use langdetect fallback.
       LANGID_AUTO_DOWNLOAD: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -97,7 +97,7 @@ jobs:
       RERANKER_MOCK_MODE: "true"
       LANGID_AUTO_DOWNLOAD: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -150,7 +150,7 @@ jobs:
       RERANKER_MOCK_MODE: "true"
       LANGID_AUTO_DOWNLOAD: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -206,7 +206,7 @@ jobs:
       # Injected delay must fit inside the 1000 ms search SLO (PR-09).
       CHAOS_RERANKER_DELAY_MS: "200"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -257,7 +257,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate compose config
         run: |
           cp .env.example .env
