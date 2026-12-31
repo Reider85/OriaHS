@@ -232,6 +232,7 @@ async def wired_app_with_qdrant(
     """FastAPI app wired to test infrastructure including Qdrant for DoD 3/5."""
     from app.api.auth import get_auth_context
     from app.embedding.cache import EmbeddingCache
+    from app.embedding.service import EmbeddingService
     from app.main import create_app
     from app.reconciler.digest import DigestWorker
     from app.reconciler.worker import ReconcilerWorker
@@ -306,8 +307,25 @@ async def wired_app_with_qdrant(
                 session_factory=lambda: factory(),
             )
 
+    # Route-level embedding helpers are process-wide lru_cache singletons bound
+    # to the event loop of the first test that touched them. Tests run on a
+    # fresh function-scoped loop, so bind them to this test's Redis/embeddings.
+    from app.api.routes import search as search_routes
+
+    test_cache = EmbeddingCache(async_redis)
+    test_embedding_service = EmbeddingService(config=settings.embedding, cache=test_cache)
+
     transport = ASGITransport(app=wrapper)
-    with patch_qdrant_client(async_qdrant), patch_deterministic_embeddings():
+    with (
+        patch_qdrant_client(async_qdrant),
+        patch_deterministic_embeddings(),
+        patch.object(search_routes, "_get_embedding_cache", lambda: test_cache),
+        patch.object(
+            search_routes,
+            "_get_embedding_service",
+            lambda: test_embedding_service,
+        ),
+    ):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             yield engine, client, TestReconcilerWorker(), TestDigestWorker()
     wrapper.dependency_overrides.clear()
